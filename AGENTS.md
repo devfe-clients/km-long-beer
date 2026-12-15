@@ -28,3 +28,13 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## Km Long Beer architecture
+
+- Use Firebase Authentication and Firestore only; never introduce Lovable Cloud or Supabase, because the owner explicitly requires Firebase.
+- Keep product costs, sale profit, finance, purchases, and audit in separate Firestore collections from operational data so security rules can deny them to employees.
+- Keep roles in `papeis/{uid}`, separate from `usuarios/{uid}`; UI restrictions are never the security boundary.
+- Put shared business calculations and demo models in `src/lib/domain.ts`; route all local mutations through `src/lib/store.tsx` so stock, cash, finance, and audit stay consistent.
+- Use the supplied Km Long Beer logo and do not generate replacement imagery.
+- Deploy TanStack Start with the Nitro `vercel` preset; keep offline service-worker registration disabled in Lovable previews.
+
