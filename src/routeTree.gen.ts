@@ -10,33 +10,154 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as AuditoriaRouteImport } from './routes/auditoria'
+import { Route as BipagemRouteImport } from './routes/bipagem'
+import { Route as EstoqueRouteImport } from './routes/estoque'
+import { Route as FiadoRouteImport } from './routes/fiado'
+import { Route as FinanceiroRouteImport } from './routes/financeiro'
+import { Route as FornecedoresRouteImport } from './routes/fornecedores'
+import { Route as FuncionariosRouteImport } from './routes/funcionarios'
+import { Route as PdvRouteImport } from './routes/pdv'
+import { Route as RelatorioRouteImport } from './routes/relatorio'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AuditoriaRoute = AuditoriaRouteImport.update({
+  id: '/auditoria',
+  path: '/auditoria',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const BipagemRoute = BipagemRouteImport.update({
+  id: '/bipagem',
+  path: '/bipagem',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const EstoqueRoute = EstoqueRouteImport.update({
+  id: '/estoque',
+  path: '/estoque',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const FiadoRoute = FiadoRouteImport.update({
+  id: '/fiado',
+  path: '/fiado',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const FinanceiroRoute = FinanceiroRouteImport.update({
+  id: '/financeiro',
+  path: '/financeiro',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const FornecedoresRoute = FornecedoresRouteImport.update({
+  id: '/fornecedores',
+  path: '/fornecedores',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const FuncionariosRoute = FuncionariosRouteImport.update({
+  id: '/funcionarios',
+  path: '/funcionarios',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PdvRoute = PdvRouteImport.update({
+  id: '/pdv',
+  path: '/pdv',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const RelatorioRoute = RelatorioRouteImport.update({
+  id: '/relatorio',
+  path: '/relatorio',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/auditoria': typeof AuditoriaRoute
+  '/bipagem': typeof BipagemRoute
+  '/estoque': typeof EstoqueRoute
+  '/fiado': typeof FiadoRoute
+  '/financeiro': typeof FinanceiroRoute
+  '/fornecedores': typeof FornecedoresRoute
+  '/funcionarios': typeof FuncionariosRoute
+  '/pdv': typeof PdvRoute
+  '/relatorio': typeof RelatorioRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/auditoria': typeof AuditoriaRoute
+  '/bipagem': typeof BipagemRoute
+  '/estoque': typeof EstoqueRoute
+  '/fiado': typeof FiadoRoute
+  '/financeiro': typeof FinanceiroRoute
+  '/fornecedores': typeof FornecedoresRoute
+  '/funcionarios': typeof FuncionariosRoute
+  '/pdv': typeof PdvRoute
+  '/relatorio': typeof RelatorioRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/auditoria': typeof AuditoriaRoute
+  '/bipagem': typeof BipagemRoute
+  '/estoque': typeof EstoqueRoute
+  '/fiado': typeof FiadoRoute
+  '/financeiro': typeof FinanceiroRoute
+  '/fornecedores': typeof FornecedoresRoute
+  '/funcionarios': typeof FuncionariosRoute
+  '/pdv': typeof PdvRoute
+  '/relatorio': typeof RelatorioRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/'
+  fullPaths:
+    | '/'
+    | '/auditoria'
+    | '/bipagem'
+    | '/estoque'
+    | '/fiado'
+    | '/financeiro'
+    | '/fornecedores'
+    | '/funcionarios'
+    | '/pdv'
+    | '/relatorio'
   fileRoutesByTo: FileRoutesByTo
-  to: '/'
-  id: '__root__' | '/'
+  to:
+    | '/'
+    | '/auditoria'
+    | '/bipagem'
+    | '/estoque'
+    | '/fiado'
+    | '/financeiro'
+    | '/fornecedores'
+    | '/funcionarios'
+    | '/pdv'
+    | '/relatorio'
+  id:
+    | '__root__'
+    | '/'
+    | '/auditoria'
+    | '/bipagem'
+    | '/estoque'
+    | '/fiado'
+    | '/financeiro'
+    | '/fornecedores'
+    | '/funcionarios'
+    | '/pdv'
+    | '/relatorio'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  AuditoriaRoute: typeof AuditoriaRoute
+  BipagemRoute: typeof BipagemRoute
+  EstoqueRoute: typeof EstoqueRoute
+  FiadoRoute: typeof FiadoRoute
+  FinanceiroRoute: typeof FinanceiroRoute
+  FornecedoresRoute: typeof FornecedoresRoute
+  FuncionariosRoute: typeof FuncionariosRoute
+  PdvRoute: typeof PdvRoute
+  RelatorioRoute: typeof RelatorioRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -48,11 +169,83 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/auditoria': {
+      id: '/auditoria'
+      path: '/auditoria'
+      fullPath: '/auditoria'
+      preLoaderRoute: typeof AuditoriaRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/bipagem': {
+      id: '/bipagem'
+      path: '/bipagem'
+      fullPath: '/bipagem'
+      preLoaderRoute: typeof BipagemRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/estoque': {
+      id: '/estoque'
+      path: '/estoque'
+      fullPath: '/estoque'
+      preLoaderRoute: typeof EstoqueRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/fiado': {
+      id: '/fiado'
+      path: '/fiado'
+      fullPath: '/fiado'
+      preLoaderRoute: typeof FiadoRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/financeiro': {
+      id: '/financeiro'
+      path: '/financeiro'
+      fullPath: '/financeiro'
+      preLoaderRoute: typeof FinanceiroRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/fornecedores': {
+      id: '/fornecedores'
+      path: '/fornecedores'
+      fullPath: '/fornecedores'
+      preLoaderRoute: typeof FornecedoresRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/funcionarios': {
+      id: '/funcionarios'
+      path: '/funcionarios'
+      fullPath: '/funcionarios'
+      preLoaderRoute: typeof FuncionariosRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/pdv': {
+      id: '/pdv'
+      path: '/pdv'
+      fullPath: '/pdv'
+      preLoaderRoute: typeof PdvRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/relatorio': {
+      id: '/relatorio'
+      path: '/relatorio'
+      fullPath: '/relatorio'
+      preLoaderRoute: typeof RelatorioRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  AuditoriaRoute: AuditoriaRoute,
+  BipagemRoute: BipagemRoute,
+  EstoqueRoute: EstoqueRoute,
+  FiadoRoute: FiadoRoute,
+  FinanceiroRoute: FinanceiroRoute,
+  FornecedoresRoute: FornecedoresRoute,
+  FuncionariosRoute: FuncionariosRoute,
+  PdvRoute: PdvRoute,
+  RelatorioRoute: RelatorioRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
