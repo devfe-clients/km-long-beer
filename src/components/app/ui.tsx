@@ -58,7 +58,7 @@ export function Field({ label, children, hint }: { label: string; children: Reac
   return <label className="block space-y-2 text-sm font-semibold text-foreground"><span>{label}</span>{children}{hint && <span className="block text-xs font-normal text-muted-foreground">{hint}</span>}</label>;
 }
 
-export function Modal({ open, onClose, title, description, children, wide = false }: { open: boolean; onClose: () => void; title: string; description?: string; children: ReactNode; wide?: boolean }) {
+export function Modal({ open, onClose, title, description, children, wide = false }: { open: boolean; onClose: () => void; title: string; description?: string | undefined; children: ReactNode; wide?: boolean }) {
   if (!open) return null;
   return <div className="fixed inset-0 z-[80] flex items-end justify-center bg-black/75 p-0 backdrop-blur-sm sm:items-center sm:p-5" role="presentation" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
     <div role="dialog" aria-modal="true" aria-label={title} className={cn("max-h-[92dvh] w-full overflow-y-auto rounded-t-3xl border border-border bg-popover p-5 shadow-2xl sm:rounded-3xl sm:p-6", wide ? "sm:max-w-3xl" : "sm:max-w-lg")}>

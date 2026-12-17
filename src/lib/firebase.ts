@@ -1,6 +1,6 @@
 import { initializeApp, type FirebaseApp } from "firebase/app";
 import { getAuth, signInWithEmailAndPassword, signOut, type Auth } from "firebase/auth";
-import { getFirestore, initializeFirestore, persistentLocalCache, persistentMultipleTabManager, type Firestore } from "firebase/firestore";
+import { getFirestore, initializeFirestore, memoryLocalCache, type Firestore } from "firebase/firestore";
 
 const config = {
   apiKey: import.meta.env["VITE_FIREBASE_API_KEY"] as string | undefined,
@@ -18,7 +18,7 @@ let firestore: Firestore | undefined;
 
 export function firebaseApp() {
   if (!firebaseConfigurado) throw new Error("Configure o Firebase próprio da Km Long Beer.");
-  if (!app) app = initializeApp(config as Required<typeof config>);
+  if (!app) app = initializeApp({apiKey: config.apiKey!, authDomain: config.authDomain!, projectId: config.projectId!, storageBucket: config.storageBucket!, messagingSenderId: config.messagingSenderId!, appId: config.appId!});
   return app;
 }
 
@@ -30,7 +30,7 @@ export function firebaseAuth() {
 export function firebaseDb() {
   if (!firestore) {
     try {
-      firestore = initializeFirestore(firebaseApp(), { localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }) });
+      firestore = initializeFirestore(firebaseApp(), { localCache: memoryLocalCache() });
     } catch {
       firestore = getFirestore(firebaseApp());
     }

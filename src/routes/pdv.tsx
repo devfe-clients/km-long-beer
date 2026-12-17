@@ -43,15 +43,15 @@ function PDV() {
   function quantidade(item: ItemVenda, delta: number) {
     setCarrinho((atual) => atual.map((i) => i === item ? { ...i, quantidade: i.quantidade + delta } : i).filter((i) => i.quantidade > 0));
   }
-  function concluir() {
-    const r = finalizarVenda({ itens: carrinho, descontoPercentual: desconto, pagamento, ...(clienteId ? { clienteId } : {}), ...(comandaAtiva ? { comandaId: comandaAtiva } : {}) });
+  async function concluir() {
+    const r = await finalizarVenda({ itens: carrinho, descontoPercentual: desconto, pagamento, ...(clienteId ? { clienteId } : {}), ...(comandaAtiva ? { comandaId: comandaAtiva } : {}) });
     if (!r.ok) { toast.error(r.erro); return; }
-    toast.success(`Venda ${r.venda?.numero} concluída: ${moeda(r.venda?.total ?? 0)}`);
+    if (!r.pendente) toast.success(`Venda ${r.venda?.numero} concluída: ${moeda(r.venda?.total ?? 0)}`);
     setCarrinho([]); setDesconto(0); setClienteId(""); setComandaAtiva(undefined); setFinalizando(false);
   }
-  function acaoCaixa() {
+  async function acaoCaixa() {
     const valor = Number(valorCaixa.replace(",", "."));
-    const r = modalCaixa === "abrir" ? abrirCaixa(valor) : modalCaixa === "fechar" ? fecharCaixa(valor) : registrarSangria(valor, motivo);
+    const r = modalCaixa === "abrir" ? await abrirCaixa(valor) : modalCaixa === "fechar" ? await fecharCaixa(valor) : await registrarSangria(valor, motivo);
     if (!r.ok) toast.error(r.erro); else { toast.success(modalCaixa === "abrir" ? "Caixa aberto." : modalCaixa === "fechar" ? "Caixa fechado e conferência registrada." : "Sangria registrada."); setModalCaixa(null); setValorCaixa(""); setMotivo(""); }
   }
 
@@ -87,7 +87,7 @@ function PDV() {
       </Card>
     </div>
 
-    <Card className="mt-5 p-5"><h2 className="text-2xl font-semibold uppercase">Vendas recentes</h2><div className="mt-3 divide-y">{dados.vendas.slice(0, 6).map((v) => <div key={v.id} className="flex items-center gap-3 py-3"><div className="min-w-0 flex-1"><p className="text-sm font-bold">{v.numero} · {v.pagamento}</p><p className="text-xs text-muted-foreground">{horaCurta(v.data)} · {v.operadorNome}{v.status === "cancelada" ? " · Cancelada" : ""}</p></div><strong className={v.status === "cancelada" ? "text-muted-foreground line-through" : ""}>{moeda(v.total)}</strong>{usuario?.papel === "dona" && v.status === "concluida" && <Button size="sm" variant="ghost" onClick={() => { const r = cancelarVenda(v.id); r.ok ? toast.success("Venda cancelada e estoque estornado.") : toast.error(r.erro); }}>Cancelar</Button>}</div>)}</div></Card>
+    <Card className="mt-5 p-5"><h2 className="text-2xl font-semibold uppercase">Vendas recentes</h2><div className="mt-3 divide-y">{dados.vendas.slice(0, 6).map((v) => <div key={v.id} className="flex items-center gap-3 py-3"><div className="min-w-0 flex-1"><p className="text-sm font-bold">{v.numero} · {v.pagamento}</p><p className="text-xs text-muted-foreground">{horaCurta(v.data)} · {v.operadorNome}{v.status === "cancelada" ? " · Cancelada" : ""}</p></div><strong className={v.status === "cancelada" ? "text-muted-foreground line-through" : ""}>{moeda(v.total)}</strong>{usuario?.papel === "dona" && v.status === "concluida" && <Button size="sm" variant="ghost" onClick={async () => { const r = await cancelarVenda(v.id); r.ok ? toast.success("Venda cancelada e estoque estornado.") : toast.error(r.erro); }}>Cancelar</Button>}</div>)}</div></Card>
 
     <Modal open={finalizando} onClose={() => setFinalizando(false)} title="Receber venda" description="Confira a forma de pagamento e o desconto.">
       <div className="space-y-4"><Field label="Forma de pagamento"><div className="grid grid-cols-2 gap-2">{(["Dinheiro", "PIX", "Débito", "Crédito", "Fiado"] as Pagamento[]).map((p) => <button key={p} onClick={() => setPagamento(p)} className={`min-h-12 rounded-xl border text-sm font-bold ${pagamento === p ? "border-primary bg-primary/10 text-primary" : "bg-secondary text-muted-foreground"}`}>{p}</button>)}</div></Field>
@@ -103,7 +103,7 @@ function PDV() {
     </Modal>
 
     <Modal open={modalComanda} onClose={() => setModalComanda(false)} title="Comandas" description="Opcional: guarde uma conta para cobrar depois." wide>
-      {carrinho.length > 0 && <div className="mb-5 rounded-2xl bg-secondary/60 p-4"><Field label="Nome da mesa ou cliente"><div className="flex gap-2"><Input value={nomeComanda} onChange={(e) => setNomeComanda(e.target.value)} placeholder="Ex.: Mesa 3" /><Button onClick={() => { const r = salvarComanda(nomeComanda, carrinho); if (!r.ok) toast.error(r.erro); else { toast.success("Comanda salva."); setCarrinho([]); setModalComanda(false); } }}>Salvar</Button></div></Field></div>}
+      {carrinho.length > 0 && <div className="mb-5 rounded-2xl bg-secondary/60 p-4"><Field label="Nome da mesa ou cliente"><div className="flex gap-2"><Input value={nomeComanda} onChange={(e) => setNomeComanda(e.target.value)} placeholder="Ex.: Mesa 3" /><Button onClick={async () => { const r = await salvarComanda(nomeComanda, carrinho); if (!r.ok) toast.error(r.erro); else { toast.success("Comanda salva."); setCarrinho([]); setModalComanda(false); } }}>Salvar</Button></div></Field></div>}
       <div className="space-y-3">{dados.comandas.map((c) => <div key={c.id} className="flex items-center gap-3 rounded-xl border p-4"><div className="min-w-0 flex-1"><p className="font-bold">{c.nome}</p><p className="text-xs text-muted-foreground">{c.itens.length} itens · {moeda(c.itens.reduce((s, i) => s + i.precoUnitario * i.quantidade, 0))}</p></div><Button size="sm" onClick={() => { setCarrinho(c.itens); setComandaAtiva(c.id); setModalComanda(false); }}>Cobrar</Button><Button size="icon" variant="ghost" aria-label={`Excluir comanda ${c.nome}`} onClick={() => removerComanda(c.id)}><Trash2 className="size-4" /></Button></div>)}{!dados.comandas.length && <p className="py-6 text-center text-sm text-muted-foreground">Nenhuma comanda aberta.</p>}</div>
     </Modal>
   </>;

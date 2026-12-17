@@ -40,7 +40,7 @@ function Marca({ compacta = false }: { compacta?: boolean }) {
   </div>;
 }
 
-function Navegacao({ fechar }: { fechar?: () => void }) {
+function Navegacao({ fechar }: { fechar?: (() => void) | undefined }) {
   const { usuario } = useApp();
   const path = useRouterState({ select: (s) => s.location.pathname });
   return <nav className="flex-1 space-y-6 overflow-y-auto px-3 py-5 scrollbar-subtle">
@@ -60,7 +60,7 @@ function Navegacao({ fechar }: { fechar?: () => void }) {
   </nav>;
 }
 
-function Lateral({ fechar }: { fechar?: () => void }) {
+function Lateral({ fechar }: { fechar?: (() => void) | undefined }) {
   const { usuario, sair, restaurarDemonstracao } = useApp();
   return <div className="flex h-full flex-col bg-sidebar text-sidebar-foreground">
     <div className="border-b border-sidebar-border px-5 py-5"><Marca /></div>

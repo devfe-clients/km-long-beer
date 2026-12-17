@@ -40,8 +40,8 @@ function Bipagem() {
     return () => { ativo = false; controles.current?.stop(); };
   }, [camera]);
 
-  function confirmar() {
-    const r = bipar(codigo, quantidade, 1, tipo);
+  async function confirmar() {
+    const r = await bipar(codigo, quantidade, 1, tipo);
     if (!r.ok) toast.error(r.erro); else { toast.success(`${tipo === "entrada" ? "Entrada" : "Saída"} registrada.`); setCodigo(""); setQuantidade(1); }
   }
 
