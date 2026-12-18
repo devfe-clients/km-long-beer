@@ -29,7 +29,7 @@ function VisaoGeral() {
 
   return <>
     <PageHeader eyebrow={new Intl.DateTimeFormat("pt-BR", { weekday: "long", day: "2-digit", month: "long" }).format(new Date())} title={`Olá, ${usuario?.nome}`} description="Aqui está o pulso da sua adega hoje. Venda, reponha e acompanhe sem procurar em várias telas." action={<><Link to="/bipagem"><Button variant="secondary"><ScanBarcode className="size-4" />Bipar produto</Button></Link><Link to="/pdv"><Button size="lg"><ShoppingCart className="size-5" />Nova venda</Button></Link></>} />
-    <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+    <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
       <StatCard label="Vendas de hoje" value={moeda(faturamento)} detail={`${vendas.length} vendas concluídas`} icon={<TrendingUp className="size-5" />} />
       <StatCard label="Recebido" value={moeda(recebido)} detail="Dinheiro, PIX, cartões e fiado pago" icon={<Banknote className="size-5" />} tone="green" />
       {usuario?.papel === "dona" ? <StatCard label="Lucro das vendas" value={moeda(lucroVendas)} detail="Depois dos custos e taxas dos cartões" icon={<CircleDollarSign className="size-5" />} tone="blue" /> : <StatCard label="Seu caixa" value={caixa ? "Aberto" : "Fechado"} detail={caixa ? `Desde ${horaCurta(caixa.abertoEm)}` : "Abra o caixa para começar"} icon={<WalletCards className="size-5" />} tone="blue" />}
@@ -66,6 +66,6 @@ function VisaoGeral() {
       </Card>
     </div>
 
-    {usuario?.papel === "dona" && <Card className="mt-5 flex flex-col gap-4 border-primary/20 bg-primary/5 p-5 sm:flex-row sm:items-center sm:justify-between"><div><p className="text-xs font-bold uppercase tracking-wider text-primary">Resultado depois das despesas</p><p className="mt-1 text-sm text-muted-foreground">Lucro das vendas menos compras pagas e contas pagas: <strong className="text-foreground">{moeda(lucroEstimado(dados))}</strong> · Saídas: {moeda(totalSaidas(dados))}</p></div><Link to="/relatorio"><Button variant="outline">Ver relatório completo<ArrowRight className="size-4" /></Button></Link></Card>}
+    {usuario?.papel === "dona" && <Card className="mt-5 flex flex-col gap-4 border-primary/20 bg-primary/5 p-5 sm:flex-row sm:items-center sm:justify-between"><div><p className="text-xs font-bold uppercase tracking-wider text-primary">Resultado depois das despesas</p><p className="mt-1 text-sm text-muted-foreground">Lucro das vendas menos despesas pagas (custos já descontados): <strong className="text-foreground">{moeda(lucroEstimado(dados))}</strong> · Saídas: {moeda(totalSaidas(dados))}</p></div><Link to="/relatorio"><Button variant="outline">Ver relatório completo<ArrowRight className="size-4" /></Button></Link></Card>}
   </>;
 }

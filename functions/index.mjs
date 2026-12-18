@@ -32,17 +32,47 @@ export const operar=onCall(opts,async request=>{
       const opRef=db.doc(`lojas/${input.lojaId}/operacoes/${input.id}`);
       const done=await tx.get(opRef);
       if(done.exists){if(done.data().usuarioId!==user.id)throw new HttpsError('permission-denied','Operação de outro usuário.');return done.data().resultado;}
-      const state={};
-      for(const [field,col] of Object.entries(collections)){
-        const snapshot=await tx.get(db.collection(`lojas/${input.lojaId}/${col}`));
-        state[field]=snapshot.docs.map(doc=>({id:doc.id,...doc.data()}));
+      const state=Object.fromEntries(Object.keys(collections).map(k=>[k,[]]));
+      const payload=input.payload&&typeof input.payload==='object'?input.payload:{};
+      const base=`lojas/${input.lojaId}`;
+      async function read(field,ids){
+        for(const pid of [...new Set(ids)].filter(x=>typeof x==='string'&&/^[\w-]+$/.test(x))){
+          const snap=await tx.get(db.doc(`${base}/${collections[field]}/${pid}`));
+          if(snap.exists())state[field].push({id:snap.id,...snap.data()});
+        }
       }
-      const costs=await tx.get(db.collection(`lojas/${input.lojaId}/custosProdutos`));const financial=await tx.get(db.collection(`lojas/${input.lojaId}/vendasFinanceiro`));
-      const costMap=new Map(costs.docs.map(d=>[d.id,d.data()]));const financialMap=new Map(financial.docs.map(d=>[d.id,d.data()]));
-      state.produtos=state.produtos.map(p=>({...p,custo:costMap.get(p.id)?.custo??0}));
-      state.vendas=state.vendas.map(v=>({...v,...financialMap.get(v.id)}));
-      for(const field of ['vendas','compras','movimentos','auditoria','pagamentosFiado'])state[field].sort((a,b)=>b.data.localeCompare(a.data));
-      const now=new Date().toISOString();const {dados,result}=applyOperation(input,state,user,now);
+      async function find(field,query){const snap=await tx.get(query);state[field]=snap.docs.map(d=>({id:d.id,...d.data()}));}
+      const action=input.acao;
+      const productIds=Array.isArray(payload.itens)?payload.itens.slice(0,100).map(i=>i?.produtoId):payload.produtoId?[payload.produtoId]:[];
+      if(action==='cancelarVenda'){
+        await read('vendas',[payload.vendaId]);
+        productIds.push(...(state.vendas[0]?.itens??[]).map(i=>i.produtoId));
+        if(state.vendas[0]?.clienteId)await read('clientes',[state.vendas[0].clienteId]);
+      }
+      if(['bipar','adicionarProduto'].includes(action)&&typeof payload.codigo==='string')
+        await find('produtos',db.collection(`${base}/produtos`).where('codigo','==',payload.codigo).limit(2));
+      await read('produtos',productIds);
+      for(const prod of state.produtos){const cost=await tx.get(db.doc(`${base}/custosProdutos/${prod.id}`));prod.custo=cost.data()?.custo??0;}
+      for(const sale of state.vendas){const finance=await tx.get(db.doc(`${base}/vendasFinanceiro/${sale.id}`));Object.assign(sale,finance.data()??{});}
+      if(payload.clienteId)await read('clientes',[payload.clienteId]);
+      if(payload.fornecedorId)await read('fornecedores',[payload.fornecedorId]);
+      if(payload.idLancamento)await read('lancamentos',[payload.idLancamento]);
+      if(payload.comandaId)await read('comandas',[payload.comandaId]);
+      if(['finalizarVenda','abrirCaixa','fecharCaixa','registrarSangria','receberFiado'].includes(action)){
+        await find('caixas',db.collection(`${base}/caixas`).where('operadorId','==',user.id).where('status','==','aberto').limit(2));
+      }
+      if(['fecharCaixa','registrarSangria'].includes(action)&&state.caixas[0]){
+        const since=state.caixas[0].abertoEm;
+        await find('vendas',db.collection(`${base}/vendas`).where('operadorId','==',user.id).where('data','>=',since).limit(2001));
+        await find('pagamentosFiado',db.collection(`${base}/pagamentosFiado`).where('operadorId','==',user.id).where('data','>=',since).limit(2001));
+        if(state.vendas.length>2000||state.pagamentosFiado.length>2000)throw new HttpsError('resource-exhausted','Este turno excedeu 2.000 operações. Contate a proprietária para conferência assistida.');
+      }
+      const now=new Date().toISOString();
+      const counterRef=db.doc(`${base}/sistema/contadorVendas`);
+      const counter=action==='finalizarVenda'?await tx.get(counterRef):null;
+      const number=(counter?.data()?.numero??0)+1;
+      const {dados,result}=applyOperation(input,state,user,now);
+      if(action==='finalizarVenda'){dados.vendas[0].numero=`V${String(number).padStart(5,'0')}`;result.venda.numero=dados.vendas[0].numero;tx.set(counterRef,{numero:number});}
       let writes=1;
       for(const [field,col] of Object.entries(collections)){
         const old=new Map(state[field].map(r=>[r.id,r]));const next=new Map(dados[field].map(r=>[r.id,r]));

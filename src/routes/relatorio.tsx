@@ -23,7 +23,7 @@ function Relatorio() {
     const vendidos = itens.filter((i) => i.produtoId === p.id);
     const quantidade = vendidos.reduce((s, i) => s + i.quantidade * i.fator, 0);
     const receita = vendidos.reduce((s, i) => s + i.quantidade * i.precoUnitario, 0);
-    const lucroItem = vendidos.reduce((s, i) => s + i.quantidade * (i.precoUnitario - i.custoUnitario * i.fator), 0);
+    const lucroItem = vendas.reduce((sum, v) => { const receitaProduto = v.itens.filter((i) => i.produtoId === p.id).reduce((s, i) => s + i.quantidade * i.precoUnitario, 0); const custoProduto = v.itens.filter((i) => i.produtoId === p.id).reduce((s, i) => s + i.quantidade * i.fator * i.custoUnitario, 0); return sum + (v.subtotal ? receitaProduto / v.subtotal * v.liquido : 0) - custoProduto; }, 0);
     return { ...p, quantidade, receita, lucroItem, parado: !vendidos.length };
   });
   const maisVendidos = [...ranking].sort((a, b) => b.quantidade - a.quantidade).slice(0, 6);
@@ -36,7 +36,7 @@ function Relatorio() {
     const linhas = [["Venda", "Data", "Operador", "Pagamento", "Subtotal", "Desconto", "Taxa", "Total", "Lucro"], ...vendas.map((v) => [v.numero, v.data, v.operadorNome, v.pagamento, v.subtotal, v.desconto, v.taxa, v.total, v.lucro])];
     const csv = `\uFEFF${linhas.map((l) => l.map((c) => `"${String(c).replaceAll('"', '""')}"`).join(";")).join("\n")}`;
     const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
-    const a = document.createElement("a"); a.href = url; a.download = `km-long-beer-vendas-${hojeISO()}.csv`; a.click(); URL.revokeObjectURL(url);
+    const a = document.createElement("a"); a.href = url; a.download = `km-long-beer-vendas-${hojeISO()}.csv`; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 30_000);
     toast.success("Relatório CSV exportado.");
   }
 

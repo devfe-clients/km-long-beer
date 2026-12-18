@@ -1,0 +1,6 @@
+{"indexes":[
+ {"collectionGroup":"vendas","queryScope":"COLLECTION","fields":[{"fieldPath":"operadorId","order":"ASCENDING"},{"fieldPath":"data","order":"DESCENDING"}]},
+ {"collectionGroup":"pagamentosFiado","queryScope":"COLLECTION","fields":[{"fieldPath":"operadorId","order":"ASCENDING"},{"fieldPath":"data","order":"DESCENDING"}]},
+ {"collectionGroup":"caixas","queryScope":"COLLECTION","fields":[{"fieldPath":"operadorId","order":"ASCENDING"},{"fieldPath":"abertoEm","order":"DESCENDING"}]},
+ {"collectionGroup":"caixas","queryScope":"COLLECTION","fields":[{"fieldPath":"operadorId","order":"ASCENDING"},{"fieldPath":"status","order":"ASCENDING"}]}
+],"fieldOverrides":[]}

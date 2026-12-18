@@ -1,5 +1,5 @@
 import { getFunctions, httpsCallable } from 'firebase/functions';
-import { collection, doc, getDoc, onSnapshot, query, where, type Unsubscribe } from 'firebase/firestore';
+import { collection, doc, getDoc, onSnapshot, query, where, limit, orderBy, type Unsubscribe } from 'firebase/firestore';
 import { firebaseApp, firebaseDb } from './firebase';
 import { dadosVazios, type DadosLoja, type Loja, type Usuario } from './domain';
 
@@ -31,7 +31,9 @@ export function observarDados(lojaId:string,u:Usuario,callback:(data:DadosLoja)=
   for(const [field,name] of Object.entries(names)){
     if(u.papel!=='dona'&&['compras','lancamentos','auditoria'].includes(field))continue;
     const ref=collection(db,'lojas',lojaId,name);
-    const q=u.papel!=='dona'&&['vendas','caixas','pagamentosFiado'].includes(field)?query(ref,where('operadorId','==',u.id)):ref;
+    const filters=u.papel!=='dona'&&['vendas','caixas','pagamentosFiado'].includes(field)?[where('operadorId','==',u.id)]:[];
+    const dateField=['vendas','pagamentosFiado','compras','movimentos','auditoria'].includes(field)?'data':field==='caixas'?'abertoEm':null;
+    const q=query(ref,...filters,...(dateField?[orderBy(dateField,'desc')]:[]),limit(1000));
     stops.push(onSnapshot(q,s=>{
       const records=s.docs.map(d=>({id:d.id,...d.data()}));
       records.sort((a,b)=>String((b as Record<string,unknown>)['data']??'').localeCompare(String((a as Record<string,unknown>)['data']??'')));

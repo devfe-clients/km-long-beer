@@ -229,7 +229,8 @@ export function totalSaidas(dados: DadosLoja) {
 
 export function lucroEstimado(dados: DadosLoja) {
   const lucroVendas = dados.vendas.filter((v) => v.status === "concluida").reduce((s, v) => s + v.lucro, 0);
-  return arredondar(lucroVendas - totalSaidas(dados));
+  const despesas = dados.lancamentos.filter((l) => l.tipo === "pagar" && l.status === "pago").reduce((s, l) => s + l.valor, 0);
+  return arredondar(lucroVendas - despesas);
 }
 
 export function id(prefixo = "KM") {

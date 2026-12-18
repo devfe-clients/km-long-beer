@@ -9,152 +9,41 @@ service cloud.firestore {
         && get(/databases/$(database)/documents/usuarios/$(request.auth.uid)).data.ativo == true
         && exists(/databases/$(database)/documents/papeis/$(request.auth.uid));
     }
+    function acessoLoja(lojaId) { return ativo() && lojaId in perfil().data.lojas; }
+    function donaLoja(lojaId) { return acessoLoja(lojaId) && perfil().data.papel == 'dona'; }
+    function propriaOperacao(lojaId) { return acessoLoja(lojaId) && resource.data.operadorId == request.auth.uid; }
     function dona() { return ativo() && perfil().data.papel == 'dona'; }
-    function mesmoUsuario(uid) { return logado() && request.auth.uid == uid; }
-    function autorOk() { return request.resource.data.atualizadoPor == request.auth.uid; }
-    function texto(v, min, max) { return v is string && v.size() >= min && v.size() <= max; }
-    function dinheiro(v) { return v is number && v >= 0 && v <= 100000000; }
-    function papelValido() {
-      return request.resource.data.keys().hasOnly(['papel', 'lojas', 'atualizadoEm', 'atualizadoPor'])
-        && request.resource.data.papel in ['dona', 'funcionario']
-        && request.resource.data.lojas is list
-        && request.resource.data.lojas.size() > 0
-        && autorOk();
-    }
-    function usuarioValido() {
-      return request.resource.data.keys().hasOnly(['nome', 'email', 'ativo', 'ultimoAcesso', 'atualizadoEm', 'atualizadoPor'])
-        && texto(request.resource.data.nome, 2, 80)
-        && texto(request.resource.data.email, 5, 160)
-        && request.resource.data.ativo is bool
-        && autorOk()
-        && !request.resource.data.keys().hasAny(['senha', 'senhaLocal', 'papel']);
-    }
-    function produtoValido() {
-      let d = request.resource.data;
-      return d.keys().hasOnly(['nome', 'categoria', 'codigo', 'preco', 'estoque', 'estoqueMinimo', 'unidadeBase', 'embalagens', 'validade', 'ativo', 'ultimaVenda', 'atualizadoEm', 'atualizadoPor'])
-        && texto(d.nome, 2, 120) && texto(d.codigo, 3, 40)
-        && dinheiro(d.preco) && d.estoque is number && d.estoque >= 0
-        && d.estoqueMinimo is number && d.estoqueMinimo >= 0
-        && d.unidadeBase in ['unidade', 'fardo', 'caixa', 'dose', 'pack']
-        && d.embalagens is list && d.embalagens.size() <= 10
-        && d.ativo is bool && autorOk()
-        && !d.keys().hasAny(['custo', 'lucro', 'margem']);
-    }
-    function vendaValida() {
-      let d = request.resource.data;
-      return d.keys().hasOnly(['numero', 'data', 'operadorId', 'operadorNome', 'itens', 'subtotal', 'desconto', 'total', 'pagamento', 'clienteId', 'clienteNome', 'status', 'atualizadoEm', 'atualizadoPor'])
-        && texto(d.numero, 2, 30) && texto(d.data, 20, 40)
-        && d.operadorId == request.auth.uid && d.atualizadoPor == request.auth.uid
-        && d.itens is list && d.itens.size() > 0 && d.itens.size() <= 200
-        && dinheiro(d.subtotal) && dinheiro(d.desconto) && dinheiro(d.total)
-        && d.total == d.subtotal - d.desconto
-        && (d.desconto <= d.subtotal * 0.10 || dona())
-        && d.pagamento in ['Dinheiro', 'PIX', 'Crédito', 'Débito', 'Fiado']
-        && d.status == 'concluida'
-        && !d.keys().hasAny(['custo', 'lucro', 'taxa', 'liquido']);
-    }
 
+    // Todas as gravações passam por Cloud Functions autenticadas e validadas.
+    // Nenhum cliente, nem a proprietária, escreve diretamente pelo SDK/API.
     match /usuarios/{uid} {
-      allow get: if mesmoUsuario(uid) || dona();
+      allow get: if logado() && (request.auth.uid == uid || dona());
       allow list: if dona();
-      allow create: if usuarioValido() && (dona() || (!exists(/databases/$(database)/documents/sistema/instalacao) && mesmoUsuario(uid)));
-      allow update: if dona() && usuarioValido() && (uid != request.auth.uid || request.resource.data.ativo == true);
-      allow delete: if false;
+      allow write: if false;
     }
     match /papeis/{uid} {
-      allow get: if mesmoUsuario(uid) || dona();
+      allow get: if logado() && (request.auth.uid == uid || dona());
       allow list: if dona();
-      allow create, update: if papelValido() && (dona() || (!exists(/databases/$(database)/documents/sistema/instalacao) && mesmoUsuario(uid) && request.resource.data.papel == 'dona'));
-      allow delete: if false;
+      allow write: if false;
     }
-    match /sistema/instalacao {
-      allow get: if ativo();
-      allow create: if logado() && !exists(/databases/$(database)/documents/sistema/instalacao)
-        && request.resource.data.proprietariaId == request.auth.uid
-        && existsAfter(/databases/$(database)/documents/papeis/$(request.auth.uid));
-      allow update, delete: if false;
-    }
-
-    match /lojas/{lojaId}/produtos/{id} {
-      allow read: if ativo();
-      allow create, update: if ativo() && produtoValido();
-      allow delete: if dona();
-    }
-    match /lojas/{lojaId}/custosProdutos/{id} {
-      allow read: if dona();
-      allow create, update: if ativo() && dinheiro(request.resource.data.custo) && autorOk();
-      allow delete: if dona();
-    }
-    match /lojas/{lojaId}/vendas/{id} {
-      allow get: if dona() || (ativo() && resource.data.operadorId == request.auth.uid);
-      allow list: if dona();
-      allow create: if ativo() && vendaValida();
-      allow update: if dona() && resource.data.status == 'concluida'
-        && request.resource.data.status == 'cancelada'
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'atualizadoEm', 'atualizadoPor'])
-        && autorOk();
-      allow delete: if false;
-    }
-    match /lojas/{lojaId}/vendasFinanceiro/{id} {
-      allow read: if dona();
-      allow create: if ativo() && dinheiro(request.resource.data.taxa)
-        && dinheiro(request.resource.data.liquido) && request.resource.data.lucro is number && autorOk();
-      allow update, delete: if dona();
-    }
-    match /lojas/{lojaId}/clientes/{id} {
-      allow read: if ativo();
-      allow create, update: if ativo() && texto(request.resource.data.nome, 2, 100)
-        && dinheiro(request.resource.data.divida) && dinheiro(request.resource.data.limite) && autorOk();
-      allow delete: if dona();
-    }
-    match /lojas/{lojaId}/pagamentosFiado/{id} {
-      allow read: if dona();
-      allow create: if ativo() && dinheiro(request.resource.data.valor) && request.resource.data.valor > 0
-        && request.resource.data.forma in ['Dinheiro', 'PIX', 'Crédito', 'Débito'] && autorOk();
-      allow update, delete: if false;
-    }
-    match /lojas/{lojaId}/caixas/{id} {
-      allow get: if dona() || (ativo() && resource.data.operadorId == request.auth.uid);
-      allow list: if dona();
-      allow create: if ativo() && request.resource.data.operadorId == request.auth.uid
-        && request.resource.data.status == 'aberto' && dinheiro(request.resource.data.trocoInicial) && autorOk();
-      allow update: if ativo() && resource.data.operadorId == request.auth.uid && autorOk();
-      allow delete: if false;
-    }
-    match /lojas/{lojaId}/fornecedores/{id} {
-      allow read: if ativo();
-      allow create, update, delete: if dona() && autorOk();
-    }
-    match /lojas/{lojaId}/compras/{id} {
-      allow read: if dona();
-      allow create: if dona() && dinheiro(request.resource.data.total) && autorOk();
-      allow update, delete: if dona() && autorOk();
-    }
-    match /lojas/{lojaId}/financeiro/{id} {
-      allow read: if dona();
-      allow create, update: if dona() && dinheiro(request.resource.data.valor) && request.resource.data.valor > 0 && autorOk();
-      allow delete: if false;
-    }
-    match /lojas/{lojaId}/movimentos/{id} {
-      allow read: if ativo();
-      allow create: if ativo() && request.resource.data.saldoAnterior is number && request.resource.data.saldoApos is number
-        && request.resource.data.saldoAnterior >= 0 && request.resource.data.saldoApos >= 0
-        && request.resource.data.operadorId == request.auth.uid && autorOk();
-      allow update, delete: if false;
-    }
-    match /lojas/{lojaId}/auditoria/{id} {
-      allow read: if dona();
-      allow create: if ativo() && request.resource.data.usuarioId == request.auth.uid && autorOk();
-      allow update, delete: if false;
-    }
-    match /lojas/{lojaId}/comandas/{id} {
-      allow read: if ativo();
-      allow create, update: if ativo() && autorOk();
-      allow delete: if ativo();
-    }
-    match /lojas/{id} {
-      allow read: if ativo();
-      allow create, update, delete: if dona() && autorOk();
+    match /sistema/{id} { allow read, write: if false; }
+    match /lojas/{lojaId} {
+      allow read: if acessoLoja(lojaId);
+      allow write: if false;
+      match /produtos/{id} { allow read: if acessoLoja(lojaId); allow write: if false; }
+      match /custosProdutos/{id} { allow read: if donaLoja(lojaId); allow write: if false; }
+      match /vendasFinanceiro/{id} { allow read: if donaLoja(lojaId); allow write: if false; }
+      match /vendas/{id} { allow read: if donaLoja(lojaId) || propriaOperacao(lojaId); allow write: if false; }
+      match /caixas/{id} { allow read: if donaLoja(lojaId) || propriaOperacao(lojaId); allow write: if false; }
+      match /pagamentosFiado/{id} { allow read: if donaLoja(lojaId) || propriaOperacao(lojaId); allow write: if false; }
+      match /clientes/{id} { allow read: if acessoLoja(lojaId); allow write: if false; }
+      match /comandas/{id} { allow read: if acessoLoja(lojaId); allow write: if false; }
+      match /fornecedores/{id} { allow read: if acessoLoja(lojaId); allow write: if false; }
+      match /compras/{id} { allow read: if donaLoja(lojaId); allow write: if false; }
+      match /financeiro/{id} { allow read: if donaLoja(lojaId); allow write: if false; }
+      match /auditoria/{id} { allow read: if donaLoja(lojaId); allow write: if false; }
+      match /movimentos/{id} { allow read: if acessoLoja(lojaId); allow write: if false; }
+      match /operacoes/{id} { allow read, write: if false; }
     }
     match /{document=**} { allow read, write: if false; }
   }
