@@ -1,44 +1,104 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useState, type FormEvent } from "react";
-import { AlertTriangle, Boxes, CalendarClock, Edit3, Package, PackagePlus, Search, SlidersHorizontal } from "lucide-react";
+import { AlertTriangle, Boxes, CalendarClock, Edit3, Package, PackagePlus, Save, Search, SlidersHorizontal, Wand2 } from "lucide-react";
 import { toast } from "sonner";
+import { Reposicao } from "@/components/app/Reposicao";
 import { Badge, Button, Card, EmptyState, Field, Input, Modal, PageHeader, Select, StatCard } from "@/components/app/ui";
 import { criarHead } from "@/lib/meta";
-import { hojeISO, moeda, type Produto, type Unidade } from "@/lib/domain";
+import { faixaMargem, gerarCodigoInterno, hojeISO, margemMarkup, moeda, type Produto, type Unidade } from "@/lib/domain";
 import { useApp } from "@/lib/store";
 
 export const Route = createFileRoute("/estoque")({ head: () => criarHead("Estoque", "Produtos, unidades de compra e venda, validade, custos e ajustes de estoque."), component: Estoque });
 
-const vazio = { nome: "", codigo: "", categoria: "Cervejas", preco: "0", custo: "0", estoque: "0", minimo: "0", validade: "", unidade: "unidade" as Unidade, fardoFator: "", fardoPreco: "" };
+const vazio = { nome: "", codigo: "", categoria: "Cervejas", preco: "0", custo: "0", estoque: "0", minimo: "0", validade: "", unidade: "unidade" as Unidade, fardoFator: "", fardoPreco: "", ativo: true };
+const CATEGORIAS = ["Cervejas", "Bebidas", "Destilados", "Cigarros", "Conveniência"];
+const pct = (n: number) => `${n.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%`;
+
+/** Margem bruta e markup recalculados a cada tecla; só aparece quando há custo (exclusivo da proprietária). */
+function IndicadorMargem({ preco, custo, rotulo = "" }: { preco: number; custo: number; rotulo?: string }) {
+  const m = margemMarkup(preco, custo);
+  if (!m) return <p className="text-xs text-muted-foreground">{rotulo}Informe preço e custo para ver a margem.</p>;
+  const faixa = faixaMargem(m.margem);
+  return <div className="flex flex-wrap items-center gap-2" aria-live="polite">
+    {rotulo && <span className="text-xs font-bold text-muted-foreground">{rotulo}</span>}
+    <Badge tone={faixa.tom}>{faixa.rotulo}</Badge>
+    <Badge tone={faixa.tom}>Margem {pct(m.margem)}</Badge>
+    <Badge tone={faixa.tom}>Markup {pct(m.markup)}</Badge>
+    <span className="text-xs text-muted-foreground">Lucro bruto {moeda(m.lucro)}</span>
+  </div>;
+}
 
 function Estoque() {
-  const { dados, usuario, adicionarProduto, ajustarEstoque } = useApp();
+  const { dados, usuario, adicionarProduto, editarProduto, ajustarEstoque } = useApp();
+  const dona = usuario?.papel === "dona";
+  const [aba, setAba] = useState<"produtos" | "reposicao">("produtos");
   const [busca, setBusca] = useState("");
   const [filtro, setFiltro] = useState("Todos");
-  const [novo, setNovo] = useState(false);
+  const [formAberto, setFormAberto] = useState(false);
+  const [produtoEditado, setProdutoEditado] = useState<Produto | null>(null);
   const [form, setForm] = useState(vazio);
-  const [editando, setEditando] = useState<Produto | null>(null);
+  const [ajustando, setAjustando] = useState<Produto | null>(null);
   const [saldo, setSaldo] = useState("");
   const [motivo, setMotivo] = useState("");
   const produtos = dados.produtos.filter((p) => (filtro === "Todos" || filtro === "Baixo" && p.estoque <= p.estoqueMinimo || filtro === "Validade" && p.validade) && `${p.nome} ${p.codigo}`.toLowerCase().includes(busca.toLowerCase()));
   const investimento = dados.produtos.reduce((s, p) => s + p.estoque * p.custo, 0);
+  const categorias = CATEGORIAS.includes(form.categoria) ? CATEGORIAS : [...CATEGORIAS, form.categoria];
+  const campo = (chave: keyof typeof vazio) => (e: { target: { value: string } }) => setForm({ ...form, [chave]: e.target.value });
+
+  function abrirNovo() { setProdutoEditado(null); setForm(vazio); setFormAberto(true); }
+  function abrirEdicao(p: Produto) {
+    const fardo = p.embalagens.find((e) => e.nome === "fardo");
+    setProdutoEditado(p);
+    setForm({ nome: p.nome, codigo: p.codigo, categoria: p.categoria, preco: String(p.preco), custo: String(p.custo), estoque: String(p.estoque), minimo: String(p.estoqueMinimo), validade: p.validade, unidade: p.unidadeBase, fardoFator: fardo ? String(fardo.fator) : "", fardoPreco: fardo ? String(fardo.preco) : "", ativo: p.ativo });
+    setFormAberto(true);
+  }
+  function gerarCodigo() {
+    try { setForm({ ...form, codigo: gerarCodigoInterno(dados.produtos.map((p) => p.codigo)) }); }
+    catch (e) { toast.error(e instanceof Error ? e.message : "Não foi possível gerar o código."); }
+  }
 
   async function salvar(e: FormEvent) {
     e.preventDefault();
-    const embalagens = Number(form.fardoFator) > 0 && Number(form.fardoPreco) > 0 ? [{ nome: "fardo" as const, fator: Number(form.fardoFator), preco: Number(form.fardoPreco) }] : [];
-    const r = await adicionarProduto({ nome: form.nome, codigo: form.codigo, categoria: form.categoria, preco: Number(form.preco), custo: usuario?.papel === "dona" ? Number(form.custo) : 0, estoque: Number(form.estoque), estoqueMinimo: Number(form.minimo), unidadeBase: form.unidade, validade: form.validade, embalagens });
-    if (!r.ok) toast.error(r.erro); else { toast.success("Produto cadastrado."); setNovo(false); setForm(vazio); }
+    // Edição preserva as embalagens que este formulário não mostra (caixa, pack…).
+    const outras = produtoEditado?.embalagens.filter((emb) => emb.nome !== "fardo") ?? [];
+    const fardo = Number(form.fardoFator) > 0 && Number(form.fardoPreco) > 0 ? [{ nome: "fardo" as const, fator: Number(form.fardoFator), preco: Number(form.fardoPreco) }] : [];
+    const embalagens = [...outras, ...fardo];
+    const comum = { nome: form.nome, codigo: form.codigo.trim(), categoria: form.categoria, preco: Number(form.preco), estoqueMinimo: Number(form.minimo), validade: form.validade, embalagens };
+    const r = produtoEditado
+      ? await editarProduto(produtoEditado.id, { ...comum, custo: Number(form.custo), ativo: form.ativo })
+      : await adicionarProduto({ ...comum, custo: dona ? Number(form.custo) : 0, estoque: Number(form.estoque), unidadeBase: form.unidade });
+    if (!r.ok) { toast.error(r.erro); return; }
+    toast.success(produtoEditado ? "Produto atualizado." : "Produto cadastrado.");
+    setFormAberto(false); setProdutoEditado(null); setForm(vazio);
   }
 
   return <>
-    <PageHeader eyebrow="Controle de mercadorias" title="Estoque" description="Quantidades, validade e unidades que se convertem sozinhas na compra e na venda." action={<Button size="lg" onClick={() => setNovo(true)}><PackagePlus className="size-5" />Novo produto</Button>} />
-    <div className="grid gap-3 sm:grid-cols-3"><StatCard label="Produtos ativos" value={String(dados.produtos.filter((p) => p.ativo).length)} detail={`${dados.produtos.reduce((s, p) => s + p.estoque, 0)} itens na unidade base`} icon={<Boxes className="size-5" />} /><StatCard label="Estoque baixo" value={String(dados.produtos.filter((p) => p.estoque <= p.estoqueMinimo).length)} detail="Produtos no limite ou abaixo dele" icon={<AlertTriangle className="size-5" />} tone="red" />{usuario?.papel === "dona" ? <StatCard label="Valor em estoque" value={moeda(investimento)} detail="Calculado pelo custo de compra" icon={<Package className="size-5" />} tone="green" /> : <StatCard label="Validades" value={String(dados.produtos.filter((p) => p.validade).length)} detail="Produtos com data acompanhada" icon={<CalendarClock className="size-5" />} tone="green" />}</div>
-    <Card className="mt-5 p-4"><div className="flex flex-col gap-3 md:flex-row"><div className="relative flex-1"><Search className="absolute left-4 top-4 size-4 text-muted-foreground" /><Input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar nome ou código" className="pl-11" /></div><Select value={filtro} onChange={(e) => setFiltro(e.target.value)} className="md:w-56" aria-label="Filtrar estoque"><option>Todos</option><option value="Baixo">Estoque baixo</option><option value="Validade">Com validade</option></Select></div></Card>
-    {produtos.length ? <Card className="mt-4 overflow-hidden"><div className="hidden grid-cols-[minmax(0,2fr)_110px_110px_120px_110px_54px] gap-4 border-b bg-secondary/35 px-5 py-3 text-[10px] font-bold uppercase tracking-wider text-muted-foreground lg:grid"><span>Produto</span><span>Preço</span>{usuario?.papel === "dona" ? <span>Custo</span> : <span>Unidade</span>}<span>Saldo</span><span>Validade</span><span /></div><div className="divide-y">{produtos.map((p) => <div key={p.id} className="grid gap-3 p-4 lg:grid-cols-[minmax(0,2fr)_110px_110px_120px_110px_54px] lg:items-center lg:gap-4 lg:px-5 lg:py-4"><div className="flex min-w-0 items-center gap-3"><div className="hidden size-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary sm:flex"><Package className="size-5" /></div><div className="min-w-0"><p className="truncate text-sm font-bold">{p.nome}</p><p className="mt-1 truncate text-[11px] text-muted-foreground">{p.categoria} · {p.codigo}</p><div className="mt-2 flex gap-2 lg:hidden">{p.estoque <= p.estoqueMinimo && <Badge tone="warning">Estoque baixo</Badge>}<span className="text-xs font-bold text-primary">{moeda(p.preco)}</span></div></div></div><p className="hidden text-sm font-bold lg:block">{moeda(p.preco)}</p>{usuario?.papel === "dona" ? <p className="hidden text-sm text-muted-foreground lg:block">{moeda(p.custo)}</p> : <p className="hidden text-sm capitalize text-muted-foreground lg:block">{p.unidadeBase}</p>}<div className="flex items-center justify-between gap-2 lg:block"><span className="text-xs text-muted-foreground lg:hidden">Saldo</span><div><p className={`text-sm font-extrabold ${p.estoque <= p.estoqueMinimo ? "text-warning" : ""}`}>{p.estoque} <span className="text-[10px] font-normal capitalize text-muted-foreground">{p.unidadeBase}(s)</span></p><p className="text-[10px] text-muted-foreground">Mínimo {p.estoqueMinimo}</p></div></div><p className="hidden text-xs text-muted-foreground lg:block">{p.validade ? new Date(`${p.validade}T12:00:00`).toLocaleDateString("pt-BR") : "—"}</p><Button size="icon" variant="ghost" onClick={() => { setEditando(p); setSaldo(String(p.estoque)); setMotivo(""); }} aria-label={`Ajustar ${p.nome}`}><Edit3 className="size-4" /></Button></div>)}</div></Card> : <Card className="mt-4"><EmptyState title="Nada por aqui" description="Cadastre um produto ou mude os filtros." icon={<Package className="size-7" />} /></Card>}
+    <PageHeader eyebrow="Controle de mercadorias" title="Estoque" description="Quantidades, validade e unidades que se convertem sozinhas na compra e na venda." action={<Button size="lg" onClick={abrirNovo}><PackagePlus className="size-5" />Novo produto</Button>} />
+    <div className="grid gap-3 sm:grid-cols-3"><StatCard label="Produtos ativos" value={String(dados.produtos.filter((p) => p.ativo).length)} detail={`${dados.produtos.reduce((s, p) => s + p.estoque, 0)} itens na unidade base`} icon={<Boxes className="size-5" />} /><StatCard label="Estoque baixo" value={String(dados.produtos.filter((p) => p.estoque <= p.estoqueMinimo).length)} detail="Produtos no limite ou abaixo dele" icon={<AlertTriangle className="size-5" />} tone="red" />{dona ? <StatCard label="Valor em estoque" value={moeda(investimento)} detail="Calculado pelo custo de compra" icon={<Package className="size-5" />} tone="green" /> : <StatCard label="Validades" value={String(dados.produtos.filter((p) => p.validade).length)} detail="Produtos com data acompanhada" icon={<CalendarClock className="size-5" />} tone="green" />}</div>
+    {dona && <div className="mt-6 flex gap-2 border-b">{([["produtos", "Produtos"], ["reposicao", "Sugestão de reposição"]] as const).map(([chave, nome]) => <button key={chave} onClick={() => setAba(chave)} className={`min-h-12 px-4 text-sm font-bold ${aba === chave ? "border-b-2 border-primary text-primary" : "text-muted-foreground"}`}>{nome}</button>)}</div>}
 
-    <Modal open={novo} onClose={() => setNovo(false)} title="Novo produto" description="Cadastre uma vez e use no PDV, bipagem e compras." wide>
-      <form onSubmit={salvar} className="grid gap-4 sm:grid-cols-2"><Field label="Nome do produto"><Input required value={form.nome} onChange={(e) => setForm({ ...form, nome: e.target.value })} placeholder="Ex.: Cerveja Lata 350ml" /></Field><Field label="Código de barras"><Input required minLength={3} value={form.codigo} onChange={(e) => setForm({ ...form, codigo: e.target.value })} placeholder="Bipe ou digite" /></Field><Field label="Categoria"><Select value={form.categoria} onChange={(e) => setForm({ ...form, categoria: e.target.value })}><option>Cervejas</option><option>Bebidas</option><option>Destilados</option><option>Cigarros</option><option>Conveniência</option></Select></Field><Field label="Unidade base"><Select value={form.unidade} onChange={(e) => setForm({ ...form, unidade: e.target.value as Unidade })}><option value="unidade">Unidade</option><option value="dose">Dose</option></Select></Field><Field label="Preço de venda (R$)"><Input required min="0.01" step="0.01" type="number" value={form.preco} onChange={(e) => setForm({ ...form, preco: e.target.value })} /></Field>{usuario?.papel === "dona" && <Field label="Custo por unidade (R$)"><Input min="0" step="0.01" type="number" value={form.custo} onChange={(e) => setForm({ ...form, custo: e.target.value })} /></Field>}<Field label="Estoque inicial"><Input required min="0" type="number" value={form.estoque} onChange={(e) => setForm({ ...form, estoque: e.target.value })} /></Field><Field label="Estoque mínimo"><Input required min="0" type="number" value={form.minimo} onChange={(e) => setForm({ ...form, minimo: e.target.value })} /></Field><Field label="Validade"><Input type="date" min={hojeISO()} value={form.validade} onChange={(e) => setForm({ ...form, validade: e.target.value })} /></Field><div className="rounded-2xl border border-primary/20 bg-primary/5 p-4 sm:col-span-2"><p className="mb-3 text-sm font-bold text-primary">Vender em fardo (opcional)</p><div className="grid grid-cols-2 gap-3"><Field label="Quantas unidades?"><Input type="number" min="0" value={form.fardoFator} onChange={(e) => setForm({ ...form, fardoFator: e.target.value })} placeholder="Ex.: 12" /></Field><Field label="Preço do fardo (R$)"><Input type="number" min="0" step="0.01" value={form.fardoPreco} onChange={(e) => setForm({ ...form, fardoPreco: e.target.value })} placeholder="0,00" /></Field></div></div><Button size="lg" type="submit" className="sm:col-span-2"><PackagePlus className="size-5" />Cadastrar produto</Button></form>
+    {dona && aba === "reposicao" ? <Reposicao /> : <>
+      <Card className="mt-5 p-4"><div className="flex flex-col gap-3 md:flex-row"><div className="relative flex-1"><Search className="absolute left-4 top-4 size-4 text-muted-foreground" /><Input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar nome ou código" className="pl-11" /></div><Select value={filtro} onChange={(e) => setFiltro(e.target.value)} className="md:w-56" aria-label="Filtrar estoque"><option>Todos</option><option value="Baixo">Estoque baixo</option><option value="Validade">Com validade</option></Select></div></Card>
+      {produtos.length ? <Card className="mt-4 overflow-hidden"><div className="hidden grid-cols-[minmax(0,2fr)_110px_110px_120px_110px_100px] gap-4 border-b bg-secondary/35 px-5 py-3 text-[10px] font-bold uppercase tracking-wider text-muted-foreground lg:grid"><span>Produto</span><span>Preço</span>{dona ? <span>Custo</span> : <span>Unidade</span>}<span>Saldo</span><span>Validade</span><span /></div><div className="divide-y">{produtos.map((p) => <div key={p.id} className={`grid gap-3 p-4 lg:grid-cols-[minmax(0,2fr)_110px_110px_120px_110px_100px] lg:items-center lg:gap-4 lg:px-5 lg:py-4 ${p.ativo ? "" : "opacity-55"}`}><div className="flex min-w-0 items-center gap-3"><div className="hidden size-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary sm:flex"><Package className="size-5" /></div><div className="min-w-0"><p className="truncate text-sm font-bold">{p.nome}{!p.ativo && <Badge tone="neutral" className="ml-2">Inativo</Badge>}</p><p className="mt-1 truncate text-[11px] text-muted-foreground">{p.categoria} · {p.codigo}</p><div className="mt-2 flex gap-2 lg:hidden">{p.estoque <= p.estoqueMinimo && <Badge tone="warning">Estoque baixo</Badge>}<span className="text-xs font-bold text-primary">{moeda(p.preco)}</span></div></div></div><p className="hidden text-sm font-bold lg:block">{moeda(p.preco)}</p>{dona ? <p className="hidden text-sm text-muted-foreground lg:block">{moeda(p.custo)}</p> : <p className="hidden text-sm capitalize text-muted-foreground lg:block">{p.unidadeBase}</p>}<div className="flex items-center justify-between gap-2 lg:block"><span className="text-xs text-muted-foreground lg:hidden">Saldo</span><div><p className={`text-sm font-extrabold ${p.estoque <= p.estoqueMinimo ? "text-warning" : ""}`}>{p.estoque} <span className="text-[10px] font-normal capitalize text-muted-foreground">{p.unidadeBase}(s)</span></p><p className="text-[10px] text-muted-foreground">Mínimo {p.estoqueMinimo}</p></div></div><p className="hidden text-xs text-muted-foreground lg:block">{p.validade ? new Date(`${p.validade}T12:00:00`).toLocaleDateString("pt-BR") : "—"}</p><div className="flex gap-1"><Button size="icon" variant="ghost" onClick={() => { setAjustando(p); setSaldo(String(p.estoque)); setMotivo(""); }} aria-label={`Ajustar saldo de ${p.nome}`}><SlidersHorizontal className="size-4" /></Button>{dona && <Button size="icon" variant="ghost" onClick={() => abrirEdicao(p)} aria-label={`Editar ${p.nome}`}><Edit3 className="size-4" /></Button>}</div></div>)}</div></Card> : <Card className="mt-4"><EmptyState title="Nada por aqui" description="Cadastre um produto ou mude os filtros." icon={<Package className="size-7" />} /></Card>}
+    </>}
+
+    <Modal open={formAberto} onClose={() => setFormAberto(false)} title={produtoEditado ? "Editar produto" : "Novo produto"} description={produtoEditado ? "O saldo do estoque não muda aqui: use o ajuste de saldo." : "Cadastre uma vez e use no PDV, bipagem e compras."} wide>
+      <form onSubmit={salvar} className="grid gap-4 sm:grid-cols-2">
+        <Field label="Nome do produto"><Input required value={form.nome} onChange={campo("nome")} placeholder="Ex.: Cerveja Lata 350ml" /></Field>
+        <Field label="Código de barras" {...(/^2\d{12}$/.test(form.codigo) ? { hint: "Código interno da loja (EAN-13 válido)." } : {})}><div className="flex gap-2"><Input required minLength={3} maxLength={40} value={form.codigo} onChange={campo("codigo")} placeholder="Bipe, digite ou gere" className="font-mono" /><Button type="button" variant="secondary" onClick={gerarCodigo} className="shrink-0"><Wand2 className="size-4" />Gerar</Button></div></Field>
+        <Field label="Categoria"><Select value={form.categoria} onChange={campo("categoria")}>{categorias.map((c) => <option key={c}>{c}</option>)}</Select></Field>
+        <Field label="Unidade base"><Select value={form.unidade} onChange={campo("unidade")} disabled={produtoEditado !== null}><option value="unidade">Unidade</option><option value="dose">Dose</option></Select></Field>
+        <Field label="Preço de venda (R$)"><Input required min="0.01" step="0.01" type="number" inputMode="decimal" value={form.preco} onChange={campo("preco")} /></Field>
+        {dona && <Field label="Custo por unidade (R$)"><Input min="0" step="0.01" type="number" inputMode="decimal" value={form.custo} onChange={campo("custo")} /></Field>}
+        {dona && <div className="rounded-2xl border border-border bg-secondary/40 p-3 sm:col-span-2"><IndicadorMargem preco={Number(form.preco)} custo={Number(form.custo)} />{Number(form.fardoFator) > 0 && Number(form.fardoPreco) > 0 && <div className="mt-2"><IndicadorMargem rotulo="Fardo:" preco={Number(form.fardoPreco)} custo={Number(form.custo) * Number(form.fardoFator)} /></div>}</div>}
+        {!produtoEditado && <Field label="Estoque inicial"><Input required min="0" type="number" value={form.estoque} onChange={campo("estoque")} /></Field>}
+        <Field label="Estoque mínimo"><Input required min="0" type="number" value={form.minimo} onChange={campo("minimo")} /></Field>
+        <Field label="Validade"><Input type="date" {...(produtoEditado ? {} : { min: hojeISO() })} value={form.validade} onChange={campo("validade")} /></Field>
+        <div className="rounded-2xl border border-primary/20 bg-primary/5 p-4 sm:col-span-2"><p className="mb-3 text-sm font-bold text-primary">Vender em fardo (opcional)</p><div className="grid grid-cols-2 gap-3"><Field label="Quantas unidades?"><Input type="number" min="0" value={form.fardoFator} onChange={campo("fardoFator")} placeholder="Ex.: 12" /></Field><Field label="Preço do fardo (R$)"><Input type="number" min="0" step="0.01" value={form.fardoPreco} onChange={campo("fardoPreco")} placeholder="0,00" /></Field></div></div>
+        {produtoEditado && <label className="flex min-h-12 items-center gap-3 rounded-xl border border-border bg-secondary/40 px-4 text-sm font-semibold sm:col-span-2"><input type="checkbox" className="size-5 accent-primary" checked={form.ativo} onChange={(e) => setForm({ ...form, ativo: e.target.checked })} />Produto ativo (aparece no PDV e nas compras)</label>}
+        <Button size="lg" type="submit" className="sm:col-span-2">{produtoEditado ? <Save className="size-5" /> : <PackagePlus className="size-5" />}{produtoEditado ? "Salvar alterações" : "Cadastrar produto"}</Button>
+      </form>
     </Modal>
-    <Modal open={editando !== null} onClose={() => setEditando(null)} title="Ajustar estoque" description={editando?.nome}><div className="space-y-4"><Field label={`Novo saldo em ${editando?.unidadeBase ?? "unidades"}`} hint={`Saldo atual: ${editando?.estoque ?? 0}`}><Input autoFocus type="number" min="0" value={saldo} onChange={(e) => setSaldo(e.target.value)} /></Field><Field label="Motivo do ajuste"><Input value={motivo} onChange={(e) => setMotivo(e.target.value)} placeholder="Ex.: contagem física ou avaria" /></Field><Button size="lg" className="w-full" onClick={async () => { if (!editando) return; const r = await ajustarEstoque(editando.id, Number(saldo), motivo); if (!r.ok) toast.error(r.erro); else { toast.success("Estoque ajustado e atividade registrada."); setEditando(null); } }}><SlidersHorizontal className="size-5" />Salvar ajuste</Button></div></Modal>
+    <Modal open={ajustando !== null} onClose={() => setAjustando(null)} title="Ajustar estoque" description={ajustando?.nome}><div className="space-y-4"><Field label={`Novo saldo em ${ajustando?.unidadeBase ?? "unidades"}`} hint={`Saldo atual: ${ajustando?.estoque ?? 0}`}><Input autoFocus type="number" min="0" value={saldo} onChange={(e) => setSaldo(e.target.value)} /></Field><Field label="Motivo do ajuste"><Input value={motivo} onChange={(e) => setMotivo(e.target.value)} placeholder="Ex.: contagem física ou avaria" /></Field><Button size="lg" className="w-full" onClick={async () => { if (!ajustando) return; const r = await ajustarEstoque(ajustando.id, Number(saldo), motivo); if (!r.ok) toast.error(r.erro); else { toast.success("Estoque ajustado e atividade registrada."); setAjustando(null); } }}><SlidersHorizontal className="size-5" />Salvar ajuste</Button></div></Modal>
   </>;
 }

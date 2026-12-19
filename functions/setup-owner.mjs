@@ -1,8 +1,9 @@
-// Executar em ambiente local confiável com GOOGLE_APPLICATION_CREDENTIALS.
-import { initializeApp, applicationDefault } from 'firebase-admin/app';
+import { initializeApp, cert } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
 import { getFirestore } from 'firebase-admin/firestore';
-initializeApp({credential:applicationDefault()});
+import { lerCredenciais } from './credenciais.mjs';
+const conta=lerCredenciais();
+initializeApp({credential:cert(conta),projectId:conta.projectId});
 const {KM_OWNER_EMAIL:email,KM_OWNER_PASSWORD:password,KM_OWNER_NAME:nome}=process.env;
 if(!email||!password||!nome)throw Error('Defina KM_OWNER_EMAIL, KM_OWNER_PASSWORD e KM_OWNER_NAME no ambiente local, sem publicar as credenciais.');
 const db=getFirestore();const installation=db.doc('sistema/instalacao');

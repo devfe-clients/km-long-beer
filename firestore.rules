@@ -14,7 +14,7 @@ service cloud.firestore {
     function propriaOperacao(lojaId) { return acessoLoja(lojaId) && resource.data.operadorId == request.auth.uid; }
     function dona() { return ativo() && perfil().data.papel == 'dona'; }
 
-    // Todas as gravações passam por Cloud Functions autenticadas e validadas.
+    // Todas as gravações passam pela API do app (/api/*), autenticada e validada com o Admin SDK.
     // Nenhum cliente, nem a proprietária, escreve diretamente pelo SDK/API.
     match /usuarios/{uid} {
       allow get: if logado() && (request.auth.uid == uid || dona());
@@ -43,6 +43,10 @@ service cloud.firestore {
       match /financeiro/{id} { allow read: if donaLoja(lojaId); allow write: if false; }
       match /auditoria/{id} { allow read: if donaLoja(lojaId); allow write: if false; }
       match /movimentos/{id} { allow read: if acessoLoja(lojaId); allow write: if false; }
+      // Taxas da maquininha e limites: só a proprietária vê; a API aplica nas vendas.
+      match /configuracoes/{id} { allow read: if donaLoja(lojaId); allow write: if false; }
+      // Hash do PIN e contagem de tentativas: nenhum cliente lê, nem a proprietária.
+      match /seguranca/{id} { allow read, write: if false; }
       match /operacoes/{id} { allow read, write: if false; }
     }
     match /{document=**} { allow read, write: if false; }

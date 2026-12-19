@@ -5,7 +5,7 @@ import {
   Menu, Package, Plus, ScanBarcode, ShieldCheck, ShoppingCart, Store, Users, Wallet, Wifi, X,
 } from "lucide-react";
 import { toast } from "sonner";
-const logo = { url: "/icon-512.png" };
+const logo = { url: "/android-chrome-512x512.png" };
 import { cn } from "@/lib/utils";
 import { useApp } from "@/lib/store";
 import { firebaseConfigurado } from "@/lib/firebase";

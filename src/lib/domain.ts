@@ -1,3 +1,5 @@
+import { CONFIGURACAO_PADRAO, LIMITE_DESCONTO, percentualTaxa } from '../../functions/operations.mjs';
+
 export type Papel = "dona" | "funcionario";
 export type Pagamento = "Dinheiro" | "PIX" | "Crédito" | "Débito" | "Fiado";
 export type Unidade = "unidade" | "fardo" | "caixa" | "dose" | "pack";
@@ -52,6 +54,8 @@ export type Venda = {
   liquido: number;
   lucro: number;
   pagamento: Pagamento;
+  parcelas?: number;
+  caixaId?: string;
   clienteId?: string;
   clienteNome?: string;
   status: "concluida" | "cancelada";
@@ -81,7 +85,7 @@ export type Caixa = {
   operadorNome: string;
   abertoEm: string;
   trocoInicial: number;
-  sangrias: { id: string; valor: number; motivo: string; data: string }[];
+  sangrias: { id: string; valor: number; motivo: string; data: string; autorizada?: boolean }[];
   status: "aberto" | "fechado";
   fechadoEm?: string;
   valorContado?: number;
@@ -148,6 +152,10 @@ export type Comanda = {
   abertaEm: string;
 };
 
+/** Percentuais cobrados pela maquininha (3.49 = 3,49%). */
+export type Taxas = { pix: number; debito: number; credito: number; creditoParcelado: number };
+export type ConfiguracaoLoja = { taxas: Taxas; limiteSangriaSemPin: number; pinDefinido: boolean };
+
 export type DadosLoja = {
   produtos: Produto[];
   vendas: Venda[];
@@ -160,6 +168,7 @@ export type DadosLoja = {
   movimentos: Movimento[];
   auditoria: EventoAuditoria[];
   comandas: Comanda[];
+  configuracao: ConfiguracaoLoja;
 };
 
 export type Loja = { id: string; nome: string; apelido: string };
@@ -170,8 +179,7 @@ export type EstadoApp = {
   dadosPorLoja: Record<string, DadosLoja>;
 };
 
-export const TAXAS = { Dinheiro: 0, PIX: 0, Crédito: 0.0349, Débito: 0.0199, Fiado: 0 } as const;
-export const LIMITE_DESCONTO = 10;
+export { CONFIGURACAO_PADRAO, LIMITE_DESCONTO, percentualTaxa };
 
 export function moeda(valor: number) {
   return new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(valor);
@@ -185,21 +193,206 @@ export function horaCurta(iso: string) {
   return new Intl.DateTimeFormat("pt-BR", { hour: "2-digit", minute: "2-digit" }).format(new Date(iso));
 }
 
-export function hojeISO() {
-  return new Date().toISOString().slice(0, 10);
+/** Dia corrente em São Paulo (em UTC o dia viraria às 21h, no meio do expediente). */
+export function hojeISO(agora = new Date()) {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo", year: "numeric", month: "2-digit", day: "2-digit" }).format(agora);
+}
+
+export type Periodo = "hoje" | "7" | "15" | "30" | "mes" | "personalizado";
+/** Limites inclusivos, em ISO/UTC, prontos para `where('data', '>=' / '<=')`. */
+export type Intervalo = { inicio: string; fim: string };
+
+export function somarDias(dia: string, dias: number) {
+  return new Date(Date.parse(`${dia}T12:00:00Z`) + dias * 86_400_000).toISOString().slice(0, 10);
+}
+
+export function intervaloDias(de: string, ate: string): Intervalo {
+  return { inicio: new Date(`${de}T00:00:00.000-03:00`).toISOString(), fim: new Date(`${ate}T23:59:59.999-03:00`).toISOString() };
+}
+
+export function intervaloPeriodo(periodo: Periodo, personalizado?: { de: string; ate: string }, hoje = hojeISO()): Intervalo {
+  if (periodo === "personalizado" && personalizado?.de && personalizado.ate) {
+    const { de, ate } = personalizado;
+    return de <= ate ? intervaloDias(de, ate) : intervaloDias(ate, de);
+  }
+  if (periodo === "mes") return intervaloDias(`${hoje.slice(0, 7)}-01`, hoje);
+  const dias = periodo === "7" || periodo === "15" || periodo === "30" ? Number(periodo) : 1;
+  return intervaloDias(somarDias(hoje, 1 - dias), hoje);
+}
+
+export function dentroDe(data: string | undefined, { inicio, fim }: Intervalo) {
+  return Boolean(data) && data! >= inicio && data! <= fim;
+}
+
+/** Recorta o histórico; cadastros e contas em aberto permanecem inteiros. */
+export function filtrarPeriodo(dados: DadosLoja, intervalo: Intervalo): DadosLoja {
+  return {
+    ...dados,
+    vendas: dados.vendas.filter((v) => dentroDe(v.data, intervalo)),
+    pagamentosFiado: dados.pagamentosFiado.filter((p) => dentroDe(p.data, intervalo)),
+    compras: dados.compras.filter((c) => dentroDe(c.data, intervalo)),
+    lancamentos: dados.lancamentos.filter((l) => l.status === "aberto" || dentroDe(l.dataPagamento, intervalo)),
+    auditoria: dados.auditoria.filter((a) => dentroDe(a.data, intervalo)),
+  };
 }
 
 export function arredondar(valor: number) {
   return Math.round((valor + Number.EPSILON) * 100) / 100;
 }
 
-export function calcularVenda(itens: ItemVenda[], descontoPercentual: number, pagamento: Pagamento) {
+/* ---------- Código de barras interno ---------- */
+// Faixa iniciada em 2 é reservada pelo GS1 a uso interno da loja: não colide com código de fabricante.
+export const PREFIXO_CODIGO_INTERNO = "2";
+
+export function digitoVerificadorEAN13(doze: string) {
+  let soma = 0;
+  for (let i = 0; i < 12; i++) soma += Number(doze[i]) * (i % 2 === 0 ? 1 : 3);
+  return (10 - (soma % 10)) % 10;
+}
+
+export function eanValido(codigo: string) {
+  return /^\d{13}$/.test(codigo) && digitoVerificadorEAN13(codigo.slice(0, 12)) === Number(codigo[12]);
+}
+
+export function gerarCodigoInterno(existentes: Iterable<string>, aleatorio: () => number = Math.random) {
+  const usados = new Set(existentes);
+  for (let tentativa = 0; tentativa < 50; tentativa++) {
+    const corpo = PREFIXO_CODIGO_INTERNO + Array.from({ length: 11 }, () => Math.floor(aleatorio() * 10)).join("");
+    const codigo = corpo + digitoVerificadorEAN13(corpo);
+    if (!usados.has(codigo)) return codigo;
+  }
+  throw new Error("Não foi possível gerar um código único. Tente novamente.");
+}
+
+/* ---------- Margem e markup ---------- */
+/** Margem = lucro / preço; markup = lucro / custo. Sem custo informado, não há como calcular. */
+export function margemMarkup(preco: number, custo: number) {
+  if (!Number.isFinite(preco) || !Number.isFinite(custo) || preco <= 0 || custo <= 0) return null;
+  const lucro = preco - custo;
+  return { lucro: arredondar(lucro), margem: lucro / preco * 100, markup: lucro / custo * 100 };
+}
+
+export function faixaMargem(margem: number): { tom: "danger" | "warning" | "gold" | "success"; rotulo: string } {
+  if (margem < 0) return { tom: "danger", rotulo: "Prejuízo" };
+  if (margem < 15) return { tom: "warning", rotulo: "Margem baixa" };
+  if (margem < 30) return { tom: "gold", rotulo: "Margem boa" };
+  return { tom: "success", rotulo: "Margem ótima" };
+}
+
+/* ---------- Sugestão de reposição ---------- */
+export type Urgencia = "Crítico" | "Baixo" | "Estável";
+export type SugestaoReposicao = {
+  produto: Produto;
+  vendido: number;
+  vdm: number;
+  cobertura: number | null;
+  sugerido: number;
+  urgencia: Urgencia;
+  embalagem: { nome: Unidade; fator: number; quantidade: number } | null;
+};
+/** Abaixo disso o produto acaba antes de um pedido normal chegar. */
+export const DIAS_CRITICO = 3;
+const ORDEM_URGENCIA: Record<Urgencia, number> = { Crítico: 0, Baixo: 1, Estável: 2 };
+
+/**
+ * VDM = unidades vendidas / dias do histórico; cobertura = estoque / VDM;
+ * pedido = VDM × dias desejados − estoque, sempre arredondado para cima. Tudo na unidade base.
+ */
+export function sugerirReposicao(produtos: Produto[], vendas: Venda[], diasHistorico: number, diasCobertura: number): SugestaoReposicao[] {
+  const vendidos = new Map<string, number>();
+  for (const venda of vendas) {
+    if (venda.status !== "concluida") continue;
+    for (const item of venda.itens) vendidos.set(item.produtoId, (vendidos.get(item.produtoId) ?? 0) + item.quantidade * item.fator);
+  }
+  return produtos.filter((p) => p.ativo).map((produto): SugestaoReposicao => {
+    const vendido = vendidos.get(produto.id) ?? 0;
+    const vdm = diasHistorico > 0 ? vendido / diasHistorico : 0;
+    const cobertura = vdm > 0 ? produto.estoque / vdm : null;
+    // Arredonda antes do teto: 0,3 × 10 não pode virar 4 por erro de ponto flutuante.
+    const sugerido = vdm > 0 ? Math.max(0, Math.ceil(Math.round((vdm * diasCobertura - produto.estoque) * 1e6) / 1e6)) : 0;
+    const urgencia: Urgencia = cobertura === null ? "Estável" : cobertura < DIAS_CRITICO ? "Crítico" : cobertura < diasCobertura ? "Baixo" : "Estável";
+    const menor = [...produto.embalagens].filter((e) => e.fator > 1).sort((a, b) => a.fator - b.fator)[0];
+    return { produto, vendido, vdm, cobertura, sugerido, urgencia, embalagem: menor && sugerido > 0 ? { nome: menor.nome, fator: menor.fator, quantidade: Math.ceil(sugerido / menor.fator) } : null };
+  }).sort((a, b) => ORDEM_URGENCIA[a.urgencia] - ORDEM_URGENCIA[b.urgencia] || (a.cobertura ?? Infinity) - (b.cobertura ?? Infinity) || a.produto.nome.localeCompare(b.produto.nome, "pt-BR"));
+}
+
+/** Célula CSV segura: neutraliza fórmulas (=, +, -, @) que o Excel executaria ao abrir. */
+export function celulaCsv(valor: string | number) {
+  const texto = String(valor);
+  const seguro = typeof valor === "string" && /^[=+\-@\t\r]/.test(texto) ? `'${texto}` : texto;
+  return `"${seguro.replaceAll('"', '""')}"`;
+}
+
+export function montarCsv(linhas: (string | number)[][]) {
+  return `\uFEFF${linhas.map((linha) => linha.map(celulaCsv).join(";")).join("\n")}`;
+}
+
+function descreverQuantidade(s: SugestaoReposicao) {
+  const base = `${s.sugerido} ${s.produto.unidadeBase}(s)`;
+  return s.embalagem ? `${base} (≈ ${s.embalagem.quantidade} ${s.embalagem.nome}(s) de ${s.embalagem.fator})` : base;
+}
+
+/** Lista para o fornecedor: sem custos nem margens. */
+export function listaCompraCsv(itens: SugestaoReposicao[]) {
+  return montarCsv([["Produto", "Código", "Estoque atual", "Venda diária média", "Cobertura (dias)", "Urgência", "Quantidade sugerida", "Embalagem sugerida"],
+    ...itens.map((s) => [s.produto.nome, s.produto.codigo, s.produto.estoque, Number(s.vdm.toFixed(2)), s.cobertura === null ? "" : Number(s.cobertura.toFixed(1)), s.urgencia, s.sugerido, s.embalagem ? `${s.embalagem.quantidade} ${s.embalagem.nome}(s) de ${s.embalagem.fator}` : ""])]);
+}
+
+const MAX_ITENS_WHATSAPP = 40;
+export function mensagemReposicao(itens: SugestaoReposicao[], fornecedor?: string) {
+  const linhas = itens.slice(0, MAX_ITENS_WHATSAPP).map((s) => `• ${s.produto.nome}: ${descreverQuantidade(s)}`);
+  const resto = itens.length - MAX_ITENS_WHATSAPP;
+  return [`Olá${fornecedor ? `, ${fornecedor}` : ""}! Pedido da Km Long Beer:`, "", ...linhas, ...(resto > 0 ? [`… e mais ${resto} itens (envio a lista completa).`] : []), "", "Pode confirmar disponibilidade e prazo?"].join("\n");
+}
+
+export function linkWhatsApp(telefone: string | undefined, texto: string) {
+  const digitos = (telefone ?? "").replace(/\D/g, "");
+  const numero = digitos.length === 10 || digitos.length === 11 ? `55${digitos}` : digitos.startsWith("55") && digitos.length >= 12 ? digitos : "";
+  return `https://wa.me/${numero}?text=${encodeURIComponent(texto)}`;
+}
+
+/* ---------- Analytics do PDV ---------- */
+const FORMAS: Pagamento[] = ["Dinheiro", "PIX", "Débito", "Crédito", "Fiado"];
+export function analisarVendas(vendas: Venda[]) {
+  const concluidas = vendas.filter((v) => v.status === "concluida");
+  const total = arredondar(concluidas.reduce((s, v) => s + v.total, 0));
+  const bruto = concluidas.reduce((s, v) => s + v.subtotal, 0);
+  const descontoTotal = arredondar(concluidas.reduce((s, v) => s + v.desconto, 0));
+  const grupo = (chave: (v: Venda) => string) => {
+    const mapa = new Map<string, { chave: string; vendas: number; total: number; desconto: number; operador: string; inicio: string }>();
+    for (const v of concluidas) {
+      const k = chave(v);
+      const g = mapa.get(k) ?? { chave: k, vendas: 0, total: 0, desconto: 0, operador: v.operadorNome, inicio: v.data };
+      g.vendas++; g.total += v.total; g.desconto += v.desconto; if (v.data < g.inicio) g.inicio = v.data;
+      mapa.set(k, g);
+    }
+    return [...mapa.values()].map((g) => ({ ...g, total: arredondar(g.total), desconto: arredondar(g.desconto), ticket: arredondar(g.total / g.vendas) }));
+  };
+  return {
+    vendas: concluidas.length,
+    total,
+    ticketMedio: concluidas.length ? arredondar(total / concluidas.length) : 0,
+    descontoTotal,
+    vendasComDesconto: concluidas.filter((v) => v.desconto > 0).length,
+    percentualDesconto: bruto > 0 ? descontoTotal / bruto * 100 : 0,
+    porOperador: grupo((v) => v.operadorId).sort((a, b) => b.total - a.total),
+    // Vendas antigas não têm `caixaId`: ficam agrupadas por operador e identificadas como "sem turno".
+    porTurno: grupo((v) => v.caixaId ?? `sem-turno-${v.operadorId}`).map((g) => ({ ...g, semTurno: g.chave.startsWith("sem-turno-") })).sort((a, b) => b.inicio.localeCompare(a.inicio)),
+    pagamentos: FORMAS.map((forma) => {
+      const doGrupo = concluidas.filter((v) => v.pagamento === forma);
+      const soma = arredondar(doGrupo.reduce((s, v) => s + v.total, 0));
+      return { forma, vendas: doGrupo.length, total: soma, percentual: total > 0 ? soma / total * 100 : 0 };
+    }),
+  };
+}
+
+export function calcularVenda(itens: ItemVenda[], descontoPercentual: number, pagamento: Pagamento, taxas: Taxas = CONFIGURACAO_PADRAO.taxas, parcelas = 1) {
   const subtotal = arredondar(itens.reduce((total, item) => total + item.precoUnitario * item.quantidade, 0));
   const desconto = arredondar(subtotal * Math.max(0, descontoPercentual) / 100);
   const total = arredondar(subtotal - desconto);
-  const taxa = arredondar(total * TAXAS[pagamento]);
+  const taxa = arredondar(total * percentualTaxa(taxas, pagamento, parcelas) / 100);
   const liquido = arredondar(total - taxa);
-  const custo = arredondar(itens.reduce((sum, item) => sum + item.custoUnitario * item.fator * item.quantidade, 0));
+  const custo = arredondar(itens.reduce((sum, item) => sum + (item.custoUnitario ?? 0) * item.fator * item.quantidade, 0));
   return { subtotal, desconto, total, taxa, liquido, lucro: arredondar(liquido - custo) };
 }
 
@@ -251,6 +444,7 @@ function vendaDemo(numero: number, hora: string, produto: Produto, quantidade: n
   return {
     id: `V-${numero}`, numero: `V${String(numero).padStart(5, "0")}`, data: `${hojeISO()}T${hora}:00`,
     operadorId: operadorNome === "Marina" ? "dona" : "func-1", operadorNome, itens: [item], ...calculo,
+    ...(operadorNome === "Marina" ? { caixaId: "CX-1" } : {}),
     pagamento, status: "concluida", ...(pagamento === "Fiado" ? { clienteId: "CLI-1", clienteNome: "Carlos Silva" } : {}),
   };
 }
@@ -312,6 +506,7 @@ export function criarDadosDemo(): DadosLoja {
       { id: "A-3", data: `${hoje}T09:30:00`, usuarioId: "dona", usuarioNome: "Marina", acao: "Compra", detalhe: "Entrada de 48 unidades de Skol Lata 350ml" },
     ],
     comandas: [],
+    configuracao: { ...CONFIGURACAO_PADRAO, pinDefinido: true },
   };
 }
 
@@ -322,7 +517,7 @@ export const USUARIOS_DEMO: Usuario[] = [
 ];
 
 export function dadosVazios(): DadosLoja {
-  return { produtos: [], vendas: [], clientes: [], pagamentosFiado: [], caixas: [], fornecedores: [], compras: [], lancamentos: [], movimentos: [], auditoria: [], comandas: [] };
+  return { produtos: [], vendas: [], clientes: [], pagamentosFiado: [], caixas: [], fornecedores: [], compras: [], lancamentos: [], movimentos: [], auditoria: [], comandas: [], configuracao: CONFIGURACAO_PADRAO };
 }
 
 export function criarEstadoInicial(): EstadoApp {

@@ -19,6 +19,7 @@ import { Route as FornecedoresRouteImport } from './routes/fornecedores'
 import { Route as FuncionariosRouteImport } from './routes/funcionarios'
 import { Route as PdvRouteImport } from './routes/pdv'
 import { Route as RelatorioRouteImport } from './routes/relatorio'
+import { Route as ApiAcaoRouteImport } from './routes/api.$acao'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -70,6 +71,11 @@ const RelatorioRoute = RelatorioRouteImport.update({
   path: '/relatorio',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiAcaoRoute = ApiAcaoRouteImport.update({
+  id: '/api/$acao',
+  path: '/api/$acao',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -82,6 +88,7 @@ export interface FileRoutesByFullPath {
   '/funcionarios': typeof FuncionariosRoute
   '/pdv': typeof PdvRoute
   '/relatorio': typeof RelatorioRoute
+  '/api/$acao': typeof ApiAcaoRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -94,6 +101,7 @@ export interface FileRoutesByTo {
   '/funcionarios': typeof FuncionariosRoute
   '/pdv': typeof PdvRoute
   '/relatorio': typeof RelatorioRoute
+  '/api/$acao': typeof ApiAcaoRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -107,6 +115,7 @@ export interface FileRoutesById {
   '/funcionarios': typeof FuncionariosRoute
   '/pdv': typeof PdvRoute
   '/relatorio': typeof RelatorioRoute
+  '/api/$acao': typeof ApiAcaoRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -121,6 +130,7 @@ export interface FileRouteTypes {
     | '/funcionarios'
     | '/pdv'
     | '/relatorio'
+    | '/api/$acao'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -133,6 +143,7 @@ export interface FileRouteTypes {
     | '/funcionarios'
     | '/pdv'
     | '/relatorio'
+    | '/api/$acao'
   id:
     | '__root__'
     | '/'
@@ -145,6 +156,7 @@ export interface FileRouteTypes {
     | '/funcionarios'
     | '/pdv'
     | '/relatorio'
+    | '/api/$acao'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -158,6 +170,7 @@ export interface RootRouteChildren {
   FuncionariosRoute: typeof FuncionariosRoute
   PdvRoute: typeof PdvRoute
   RelatorioRoute: typeof RelatorioRoute
+  ApiAcaoRoute: typeof ApiAcaoRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -232,6 +245,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof RelatorioRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/$acao': {
+      id: '/api/$acao'
+      path: '/api/$acao'
+      fullPath: '/api/$acao'
+      preLoaderRoute: typeof ApiAcaoRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -246,6 +266,7 @@ const rootRouteChildren: RootRouteChildren = {
   FuncionariosRoute: FuncionariosRoute,
   PdvRoute: PdvRoute,
   RelatorioRoute: RelatorioRoute,
+  ApiAcaoRoute: ApiAcaoRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

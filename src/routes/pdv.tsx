@@ -4,8 +4,9 @@ import { Banknote, Check, ChevronDown, Minus, Plus, ReceiptText, Search, Shoppin
 import { toast } from "sonner";
 import { Badge, Button, Card, EmptyState, Field, Input, Modal, PageHeader, Select } from "@/components/app/ui";
 import { criarHead } from "@/lib/meta";
-import { calcularVenda, horaCurta, moeda, type ItemVenda, type Pagamento, type Produto } from "@/lib/domain";
+import { analisarVendas, calcularVenda, horaCurta, moeda, percentualTaxa, type ItemVenda, type Pagamento, type Produto } from "@/lib/domain";
 import { useApp, useCaixaAtual, useResumoCaixa } from "@/lib/store";
+import { useAutorizacao } from "@/components/app/PinModal";
 
 export const Route = createFileRoute("/pdv")({ head: () => criarHead("PDV e Caixa", "Venda rápida, comandas, pagamentos, descontos e caixa por turno."), component: PDV });
 
@@ -17,7 +18,9 @@ function PDV() {
   const [categoria, setCategoria] = useState("Todos");
   const [carrinho, setCarrinho] = useState<ItemVenda[]>([]);
   const [pagamento, setPagamento] = useState<Pagamento>("Dinheiro");
+  const [parcelas, setParcelas] = useState(1);
   const [desconto, setDesconto] = useState(0);
+  const { comAutorizacao, modalPin } = useAutorizacao();
   const [clienteId, setClienteId] = useState("");
   const [finalizando, setFinalizando] = useState(false);
   const [modalCaixa, setModalCaixa] = useState<"abrir" | "fechar" | "sangria" | null>(null);
@@ -28,7 +31,11 @@ function PDV() {
   const [comandaAtiva, setComandaAtiva] = useState<string>();
   const categorias = ["Todos", ...new Set(dados.produtos.map((p) => p.categoria))];
   const produtos = dados.produtos.filter((p) => p.ativo && (categoria === "Todos" || p.categoria === categoria) && `${p.nome} ${p.codigo}`.toLowerCase().includes(busca.toLowerCase()));
-  const calculo = useMemo(() => calcularVenda(carrinho, desconto, pagamento), [carrinho, desconto, pagamento]);
+  const { taxas } = dados.configuracao;
+  // Só o turno aberto deste operador: já está em tempo real, sem ler nada a mais.
+  const turno = useMemo(() => analisarVendas(caixa ? dados.vendas.filter((v) => v.operadorId === usuario?.id && v.data >= caixa.abertoEm) : []), [dados.vendas, caixa, usuario?.id]);
+  const calculo = useMemo(() => calcularVenda(carrinho, desconto, pagamento, taxas, parcelas), [carrinho, desconto, pagamento, taxas, parcelas]);
+  const taxa = percentualTaxa(taxas, pagamento, parcelas);
 
   function adicionar(p: Produto, embalagem?: Produto["embalagens"][number]) {
     const unidade = embalagem?.nome ?? p.unidadeBase;
@@ -44,14 +51,15 @@ function PDV() {
     setCarrinho((atual) => atual.map((i) => i === item ? { ...i, quantidade: i.quantidade + delta } : i).filter((i) => i.quantidade > 0));
   }
   async function concluir() {
-    const r = await finalizarVenda({ itens: carrinho, descontoPercentual: desconto, pagamento, ...(clienteId ? { clienteId } : {}), ...(comandaAtiva ? { comandaId: comandaAtiva } : {}) });
+    const entrada = { itens: carrinho, descontoPercentual: desconto, pagamento, ...(pagamento === "Crédito" ? { parcelas } : {}), ...(clienteId ? { clienteId } : {}), ...(comandaAtiva ? { comandaId: comandaAtiva } : {}) };
+    const r = await comAutorizacao((pin) => finalizarVenda(entrada, pin));
     if (!r.ok) { toast.error(r.erro); return; }
     if (!r.pendente) toast.success(`Venda ${r.venda?.numero} concluída: ${moeda(r.venda?.total ?? 0)}`);
-    setCarrinho([]); setDesconto(0); setClienteId(""); setComandaAtiva(undefined); setFinalizando(false);
+    setCarrinho([]); setDesconto(0); setParcelas(1); setClienteId(""); setComandaAtiva(undefined); setFinalizando(false);
   }
   async function acaoCaixa() {
     const valor = Number(valorCaixa.replace(",", "."));
-    const r = modalCaixa === "abrir" ? await abrirCaixa(valor) : modalCaixa === "fechar" ? await fecharCaixa(valor) : await registrarSangria(valor, motivo);
+    const r = modalCaixa === "abrir" ? await abrirCaixa(valor) : modalCaixa === "fechar" ? await fecharCaixa(valor) : await comAutorizacao((pin) => registrarSangria(valor, motivo, pin));
     if (!r.ok) toast.error(r.erro); else { toast.success(modalCaixa === "abrir" ? "Caixa aberto." : modalCaixa === "fechar" ? "Caixa fechado e conferência registrada." : "Sangria registrada."); setModalCaixa(null); setValorCaixa(""); setMotivo(""); }
   }
 
@@ -61,6 +69,8 @@ function PDV() {
       <div className="flex items-center gap-3"><div className={`rounded-xl p-3 ${caixa ? "bg-success/10 text-success" : "bg-warning/10 text-warning"}`}><WalletCards className="size-5" /></div><div><p className="text-sm font-bold">{caixa ? `Caixa aberto às ${horaCurta(caixa.abertoEm)}` : "Seu caixa está fechado"}</p><p className="text-xs text-muted-foreground">{caixa ? `Troco inicial ${moeda(caixa.trocoInicial)} · Dinheiro esperado ${moeda(resumo.esperado)}` : "Abra o caixa para liberar as vendas."}</p></div></div>
       {caixa && <div className="flex gap-2"><Button size="sm" variant="outline" onClick={() => setModalCaixa("sangria")}><Banknote className="size-4" />Sangria</Button><Badge tone="success">Turno de {usuario?.nome}</Badge></div>}
     </Card>
+
+    {caixa && <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">{([["Vendas no turno", String(turno.vendas)], ["Vendido", moeda(turno.total)], ["Ticket médio", moeda(turno.ticketMedio)], ["Descontos", `${moeda(turno.descontoTotal)} (${turno.vendasComDesconto})`]] as const).map(([rotulo, valor]) => <Card key={rotulo} className="p-3 sm:p-4"><p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">{rotulo}</p><p className="mt-1 truncate text-lg font-extrabold">{valor}</p></Card>)}</div>}
 
     <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_390px]">
       <div className="min-w-0">
@@ -87,13 +97,14 @@ function PDV() {
       </Card>
     </div>
 
-    <Card className="mt-5 p-5"><h2 className="text-2xl font-semibold uppercase">Vendas recentes</h2><div className="mt-3 divide-y">{dados.vendas.slice(0, 6).map((v) => <div key={v.id} className="flex items-center gap-3 py-3"><div className="min-w-0 flex-1"><p className="text-sm font-bold">{v.numero} · {v.pagamento}</p><p className="text-xs text-muted-foreground">{horaCurta(v.data)} · {v.operadorNome}{v.status === "cancelada" ? " · Cancelada" : ""}</p></div><strong className={v.status === "cancelada" ? "text-muted-foreground line-through" : ""}>{moeda(v.total)}</strong>{usuario?.papel === "dona" && v.status === "concluida" && <Button size="sm" variant="ghost" onClick={async () => { const r = await cancelarVenda(v.id); r.ok ? toast.success("Venda cancelada e estoque estornado.") : toast.error(r.erro); }}>Cancelar</Button>}</div>)}</div></Card>
+    <Card className="mt-5 p-5"><h2 className="text-2xl font-semibold uppercase">Vendas recentes</h2><div className="mt-3 divide-y">{dados.vendas.slice(0, 6).map((v) => <div key={v.id} className="flex items-center gap-3 py-3"><div className="min-w-0 flex-1"><p className="text-sm font-bold">{v.numero} · {v.pagamento}</p><p className="text-xs text-muted-foreground">{horaCurta(v.data)} · {v.operadorNome}{v.status === "cancelada" ? " · Cancelada" : ""}</p></div><strong className={v.status === "cancelada" ? "text-muted-foreground line-through" : ""}>{moeda(v.total)}</strong>{v.status === "concluida" && <Button size="sm" variant="ghost" onClick={async () => { const r = await comAutorizacao((pin) => cancelarVenda(v.id, pin)); if (r.ok) toast.success("Venda cancelada e estoque estornado."); else toast.error(r.erro); }}>Cancelar</Button>}</div>)}</div></Card>
 
     <Modal open={finalizando} onClose={() => setFinalizando(false)} title="Receber venda" description="Confira a forma de pagamento e o desconto.">
       <div className="space-y-4"><Field label="Forma de pagamento"><div className="grid grid-cols-2 gap-2">{(["Dinheiro", "PIX", "Débito", "Crédito", "Fiado"] as Pagamento[]).map((p) => <button key={p} onClick={() => setPagamento(p)} className={`min-h-12 rounded-xl border text-sm font-bold ${pagamento === p ? "border-primary bg-primary/10 text-primary" : "bg-secondary text-muted-foreground"}`}>{p}</button>)}</div></Field>
+        {pagamento === "Crédito" && <Field label="Parcelas"><Select value={parcelas} onChange={(e) => setParcelas(Number(e.target.value))}><option value={1}>À vista</option>{Array.from({ length: 11 }, (_, i) => i + 2).map((n) => <option key={n} value={n}>{n}x de {moeda(calculo.total / n)}</option>)}</Select></Field>}
         {pagamento === "Fiado" && <Field label="Cliente"><Select value={clienteId} onChange={(e) => setClienteId(e.target.value)}><option value="">Selecione o cliente</option>{dados.clientes.map((c) => <option key={c.id} value={c.id}>{c.nome} · limite {moeda(c.limite)}</option>)}</Select></Field>}
-        <Field label="Desconto (%)" hint={usuario?.papel === "dona" ? "Acima de 10%, o sistema registra sua autorização de proprietária." : "Até 10%. Acima disso, a dona precisa finalizar com o acesso dela."}><Input type="number" min="0" max="100" step="0.5" value={desconto} onChange={(e) => setDesconto(Number(e.target.value))} /></Field>
-        <div className="rounded-2xl bg-secondary/70 p-4 text-sm"><div className="flex justify-between"><span className="text-muted-foreground">Total da venda</span><strong className="text-xl text-primary">{moeda(calculo.total)}</strong></div>{["Crédito", "Débito"].includes(pagamento) && <div className="mt-2 flex justify-between text-xs text-muted-foreground"><span>Taxa da maquininha ({pagamento === "Crédito" ? "3,49%" : "1,99%"})</span><span>{moeda(calculo.taxa)}</span></div>}{usuario?.papel === "dona" && <div className="mt-2 flex justify-between text-xs text-muted-foreground"><span>Líquido após taxa</span><span>{moeda(calculo.liquido)}</span></div>}</div>
+        <Field label="Desconto (%)" hint={usuario?.papel === "dona" ? "Acima de 10%, o sistema registra sua autorização de proprietária." : "Até 10%. Acima disso, o sistema pede o PIN da proprietária."}><Input type="number" min="0" max="100" step="0.5" value={desconto} onChange={(e) => setDesconto(Number(e.target.value))} /></Field>
+        <div className="rounded-2xl bg-secondary/70 p-4 text-sm"><div className="flex justify-between"><span className="text-muted-foreground">Total da venda</span><strong className="text-xl text-primary">{moeda(calculo.total)}</strong></div>{usuario?.papel === "dona" && taxa > 0 && <div className="mt-2 flex justify-between text-xs text-muted-foreground"><span>Taxa da maquininha ({taxa.toLocaleString("pt-BR", { maximumFractionDigits: 2 })}%)</span><span>{moeda(calculo.taxa)}</span></div>}{usuario?.papel === "dona" && <div className="mt-2 flex justify-between text-xs text-muted-foreground"><span>Líquido após taxa</span><span>{moeda(calculo.liquido)}</span></div>}</div>
         <Button size="lg" className="w-full" onClick={concluir}><Check className="size-5" />Confirmar {pagamento}</Button>
       </div>
     </Modal>
@@ -106,5 +117,6 @@ function PDV() {
       {carrinho.length > 0 && <div className="mb-5 rounded-2xl bg-secondary/60 p-4"><Field label="Nome da mesa ou cliente"><div className="flex gap-2"><Input value={nomeComanda} onChange={(e) => setNomeComanda(e.target.value)} placeholder="Ex.: Mesa 3" /><Button onClick={async () => { const r = await salvarComanda(nomeComanda, carrinho); if (!r.ok) toast.error(r.erro); else { toast.success("Comanda salva."); setCarrinho([]); setModalComanda(false); } }}>Salvar</Button></div></Field></div>}
       <div className="space-y-3">{dados.comandas.map((c) => <div key={c.id} className="flex items-center gap-3 rounded-xl border p-4"><div className="min-w-0 flex-1"><p className="font-bold">{c.nome}</p><p className="text-xs text-muted-foreground">{c.itens.length} itens · {moeda(c.itens.reduce((s, i) => s + i.precoUnitario * i.quantidade, 0))}</p></div><Button size="sm" onClick={() => { setCarrinho(c.itens); setComandaAtiva(c.id); setModalComanda(false); }}>Cobrar</Button><Button size="icon" variant="ghost" aria-label={`Excluir comanda ${c.nome}`} onClick={() => removerComanda(c.id)}><Trash2 className="size-4" /></Button></div>)}{!dados.comandas.length && <p className="py-6 text-center text-sm text-muted-foreground">Nenhuma comanda aberta.</p>}</div>
     </Modal>
+    {modalPin}
   </>;
 }

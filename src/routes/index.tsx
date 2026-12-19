@@ -2,7 +2,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { AlertTriangle, ArrowRight, Banknote, CircleDollarSign, Clock3, CreditCard, Package, Plus, ScanBarcode, ShoppingCart, TrendingUp, WalletCards } from "lucide-react";
 import { Badge, Button, Card, PageHeader, Progress, StatCard } from "@/components/app/ui";
 import { criarHead } from "@/lib/meta";
-import { hojeISO, horaCurta, lucroEstimado, moeda, totalSaidas } from "@/lib/domain";
+import { filtrarPeriodo, horaCurta, intervaloPeriodo, lucroEstimado, moeda, totalSaidas } from "@/lib/domain";
 import { useApp, useCaixaAtual, useResumoCaixa } from "@/lib/store";
 
 export const Route = createFileRoute("/")({
@@ -11,13 +11,13 @@ export const Route = createFileRoute("/")({
 });
 
 function VisaoGeral() {
-  const { dados, usuario } = useApp();
+  const { dados: todos, usuario } = useApp();
+  const dados = filtrarPeriodo(todos, intervaloPeriodo("hoje"));
   const caixa = useCaixaAtual();
   const resumo = useResumoCaixa(caixa);
-  const hoje = hojeISO();
-  const vendas = dados.vendas.filter((v) => v.status === "concluida" && v.data.startsWith(hoje));
+  const vendas = dados.vendas.filter((v) => v.status === "concluida");
   const faturamento = vendas.reduce((s, v) => s + v.total, 0);
-  const recebido = vendas.filter((v) => v.pagamento !== "Fiado").reduce((s, v) => s + v.total, 0) + dados.pagamentosFiado.filter((p) => p.data.startsWith(hoje)).reduce((s, p) => s + p.valor, 0);
+  const recebido = vendas.filter((v) => v.pagamento !== "Fiado").reduce((s, v) => s + v.total, 0) + dados.pagamentosFiado.reduce((s, p) => s + p.valor, 0);
   const lucroVendas = vendas.reduce((s, v) => s + v.lucro, 0);
   const fiado = dados.clientes.reduce((s, c) => s + c.divida, 0);
   const alertas = dados.produtos.filter((p) => p.estoque <= p.estoqueMinimo);
@@ -66,6 +66,6 @@ function VisaoGeral() {
       </Card>
     </div>
 
-    {usuario?.papel === "dona" && <Card className="mt-5 flex flex-col gap-4 border-primary/20 bg-primary/5 p-5 sm:flex-row sm:items-center sm:justify-between"><div><p className="text-xs font-bold uppercase tracking-wider text-primary">Resultado depois das despesas</p><p className="mt-1 text-sm text-muted-foreground">Lucro das vendas menos despesas pagas (custos já descontados): <strong className="text-foreground">{moeda(lucroEstimado(dados))}</strong> · Saídas: {moeda(totalSaidas(dados))}</p></div><Link to="/relatorio"><Button variant="outline">Ver relatório completo<ArrowRight className="size-4" /></Button></Link></Card>}
+    {usuario?.papel === "dona" && <Card className="mt-5 flex flex-col gap-4 border-primary/20 bg-primary/5 p-5 sm:flex-row sm:items-center sm:justify-between"><div><p className="text-xs font-bold uppercase tracking-wider text-primary">Resultado de hoje depois das despesas</p><p className="mt-1 text-sm text-muted-foreground">Lucro das vendas menos despesas pagas (custos já descontados): <strong className="text-foreground">{moeda(lucroEstimado(dados))}</strong> · Saídas: {moeda(totalSaidas(dados))}</p></div><Link to="/relatorio"><Button variant="outline">Ver relatório completo<ArrowRight className="size-4" /></Button></Link></Card>}
   </>;
 }

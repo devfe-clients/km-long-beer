@@ -1,7 +1,7 @@
 import { toast } from "sonner";
 import { useState } from "react";
 import { LockKeyhole, ShieldCheck, ShoppingCart, WifiOff } from "lucide-react";
-const logo = { url: "/icon-512.png" };
+const logo = { url: "/android-chrome-512x512.png" };
 import { useApp } from "@/lib/store";
 import { firebaseConfigurado } from "@/lib/firebase";
 import { Button, Field, Input } from "./ui";
@@ -25,7 +25,7 @@ export function LoginScreen() {
         {firebaseConfigurado ? <form className="mt-8 space-y-4" onSubmit={async (e) => { e.preventDefault(); setEnviando(true); try { await entrar(email, senha); } catch { toast.error("Não foi possível entrar. Confira seu e-mail, senha e acesso."); } finally { setEnviando(false); } }}>
           <Field label="E-mail"><Input type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="voce@exemplo.com" /></Field>
           <Field label="Senha"><Input type="password" autoComplete="current-password" value={senha} onChange={(e) => setSenha(e.target.value)} placeholder="Sua senha" /></Field>
-          <Button size="lg" className="w-full" type="submit" disabled={enviando}><LockKeyhole className="size-5" />Entrar com Firebase</Button>
+          <Button size="lg" className="w-full" type="submit" disabled={enviando}><LockKeyhole className="size-5" />Entrar</Button>
           <Button variant="ghost" className="w-full" type="button" onClick={async () => { if (!email) { toast.error("Informe seu e-mail para recuperar a senha."); return; } try { await redefinirSenha(email); toast.success("Confira seu e-mail para redefinir a senha."); } catch { toast.error("Não foi possível enviar. Confira o e-mail e a conexão."); } }}>Esqueci minha senha</Button>
         </form> : <div className="mt-8 space-y-4">
           <div className="rounded-2xl border border-primary/20 bg-primary/5 p-4 text-xs leading-relaxed text-muted-foreground"><strong className="text-primary">Modo demonstração:</strong> os nomes, produtos e valores são fictícios e ficam somente neste aparelho.</div>

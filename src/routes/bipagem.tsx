@@ -5,12 +5,13 @@ import { toast } from "sonner";
 import { Badge, Button, Card, Field, Input, PageHeader, Select } from "@/components/app/ui";
 import { criarHead } from "@/lib/meta";
 import { horaCurta } from "@/lib/domain";
-import { useApp } from "@/lib/store";
+import { useApp, useMovimentos } from "@/lib/store";
 
 export const Route = createFileRoute("/bipagem")({ head: () => criarHead("Bipagem", "Entrada e saída de produtos por leitor de código de barras ou câmera."), component: Bipagem });
 
 function Bipagem() {
   const { dados, bipar } = useApp();
+  const movimentos = useMovimentos(12);
   const [codigo, setCodigo] = useState("");
   const [quantidade, setQuantidade] = useState(1);
   const [tipo, setTipo] = useState<"entrada" | "saida">("entrada");
@@ -56,7 +57,7 @@ function Bipagem() {
           <Button size="lg" className="w-full" disabled={!produto} onClick={confirmar}><ScanBarcode className="size-5" />Confirmar {tipo}</Button>
         </div>
       </Card>
-      <Card className="p-5 sm:p-6"><div className="flex items-center justify-between"><h2 className="text-2xl font-semibold uppercase">Últimas movimentações</h2><Badge>{dados.movimentos.length}</Badge></div><div className="mt-4 space-y-1">{dados.movimentos.slice(0, 12).map((m) => <div key={m.id} className="flex items-center gap-3 border-b py-3 last:border-0"><div className={`rounded-lg p-2 ${m.tipo === "entrada" ? "bg-success/10 text-success" : m.tipo === "saida" ? "bg-destructive/10 text-destructive" : "bg-info/10 text-info"}`}><PackageSearch className="size-4" /></div><div className="min-w-0 flex-1"><p className="truncate text-sm font-bold">{m.produtoNome}</p><p className="text-[11px] text-muted-foreground">{m.origem} · {m.operadorNome} · {horaCurta(m.data)}</p></div><div className="text-right"><p className="text-sm font-extrabold">{m.tipo === "entrada" ? "+" : m.tipo === "saida" ? "−" : "±"}{m.quantidade}</p><p className="text-[10px] text-muted-foreground">saldo {m.saldoApos}</p></div></div>)}</div></Card>
+      <Card className="p-5 sm:p-6"><div className="flex items-center justify-between"><h2 className="text-2xl font-semibold uppercase">Últimas movimentações</h2></div><div className="mt-4 space-y-1">{movimentos.map((m) => <div key={m.id} className="flex items-center gap-3 border-b py-3 last:border-0"><div className={`rounded-lg p-2 ${m.tipo === "entrada" ? "bg-success/10 text-success" : m.tipo === "saida" ? "bg-destructive/10 text-destructive" : "bg-info/10 text-info"}`}><PackageSearch className="size-4" /></div><div className="min-w-0 flex-1"><p className="truncate text-sm font-bold">{m.produtoNome}</p><p className="text-[11px] text-muted-foreground">{m.origem} · {m.operadorNome} · {horaCurta(m.data)}</p></div><div className="text-right"><p className="text-sm font-extrabold">{m.tipo === "entrada" ? "+" : m.tipo === "saida" ? "−" : "±"}{m.quantidade}</p><p className="text-[10px] text-muted-foreground">saldo {m.saldoApos}</p></div></div>)}</div></Card>
     </div>
     {camera && <div className="fixed inset-0 z-[90] flex items-center justify-center bg-sidebar p-4"><div className="w-full max-w-lg"><div className="mb-4 flex items-center justify-between text-foreground"><div><p className="font-bold">Aponte para o código</p><p className="text-xs text-muted-foreground">{lendo ? "Abrindo câmera…" : "A leitura é automática"}</p></div><Button variant="secondary" size="icon" onClick={() => setCamera(false)} aria-label="Fechar câmera"><X /></Button></div><video ref={video} className="aspect-[4/3] w-full rounded-3xl object-cover" muted playsInline /><p className="mt-4 text-center text-xs text-muted-foreground">No iPhone, o navegador pode pedir permissão para usar a câmera.</p></div></div>}
   </>;

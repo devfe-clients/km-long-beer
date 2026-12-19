@@ -2,10 +2,11 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
 import { Building2, PackagePlus, Phone, Plus, ShoppingBag, UserRound } from "lucide-react";
 import { toast } from "sonner";
-import { Badge, Button, Card, Field, Input, Modal, PageHeader, Select, StatCard } from "@/components/app/ui";
+import { Button, Card, Field, Input, Modal, PageHeader, Select, StatCard } from "@/components/app/ui";
 import { criarHead } from "@/lib/meta";
-import { dataCurta, moeda, type Pagamento } from "@/lib/domain";
+import { moeda, type Pagamento } from "@/lib/domain";
 import { useApp } from "@/lib/store";
+import { HistoricoCompras } from "@/components/app/HistoricoCompras";
 
 export const Route = createFileRoute("/fornecedores")({ head: () => criarHead("Fornecedores", "Fornecedores, compras e entradas de mercadorias com conversão de unidades."), component: Fornecedores });
 
@@ -16,15 +17,14 @@ function Fornecedores() {
   const [fornecedor, setFornecedor] = useState({ nome: "", contato: "", telefone: "" });
   const [compra, setCompra] = useState({ fornecedorId: "", produtoId: "", quantidade: "1", unidade: "unidade", fator: "1", custo: "0", pagamento: "PIX" as Exclude<Pagamento, "Fiado">, status: "paga" as "paga" | "a_pagar" });
   const produto = dados.produtos.find((p) => p.id === compra.produtoId);
-  const totalPago = dados.compras.filter((c) => c.status === "paga").reduce((s, c) => s + c.total, 0);
   const aPagar = dados.compras.filter((c) => c.status === "a_pagar").reduce((s, c) => s + c.total, 0);
 
   return <>
     <PageHeader eyebrow="Compras e parceiros" title="Fornecedores" description="Registre compras e deixe o estoque converter fardos e caixas automaticamente." action={<><Button variant="secondary" onClick={() => setModalFornecedor(true)}><Plus className="size-4" />Fornecedor</Button><Button onClick={() => setModalCompra(true)}><ShoppingBag className="size-4" />Nova compra</Button></>} />
-    <div className="grid gap-3 sm:grid-cols-3"><StatCard label="Fornecedores" value={String(dados.fornecedores.length)} detail="Parceiros cadastrados" icon={<Building2 className="size-5" />} />{usuario?.papel === "dona" && <><StatCard label="Compras pagas" value={moeda(totalPago)} detail="Saídas para fornecedores" icon={<ShoppingBag className="size-5" />} tone="red" /><StatCard label="A pagar" value={moeda(aPagar)} detail="Compras ainda não quitadas" icon={<PackagePlus className="size-5" />} tone="gold" /></>}</div>
+    <div className="grid gap-3 sm:grid-cols-3"><StatCard label="Fornecedores" value={String(dados.fornecedores.length)} detail="Parceiros cadastrados" icon={<Building2 className="size-5" />} />{usuario?.papel === "dona" && <><StatCard label="Compras a pagar" value={String(dados.compras.filter((c) => c.status === "a_pagar").length)} detail="Notas ainda não quitadas" icon={<ShoppingBag className="size-5" />} tone="red" /><StatCard label="A pagar" value={moeda(aPagar)} detail="Compras ainda não quitadas" icon={<PackagePlus className="size-5" />} tone="gold" /></>}</div>
     <div className="mt-6 grid gap-5 xl:grid-cols-[0.85fr_1.15fr]">
       <Card className="p-5"><h2 className="text-2xl font-semibold uppercase">Meus fornecedores</h2><div className="mt-4 space-y-3">{dados.fornecedores.map((f) => <div key={f.id} className="rounded-2xl bg-secondary/50 p-4"><div className="flex items-start gap-3"><div className="rounded-xl bg-primary/10 p-3 text-primary"><Building2 className="size-5" /></div><div className="min-w-0 flex-1"><p className="truncate font-bold">{f.nome}</p><p className="mt-1 flex items-center gap-1.5 text-xs text-muted-foreground"><UserRound className="size-3" />{f.contato}</p><p className="mt-1 flex items-center gap-1.5 text-xs text-muted-foreground"><Phone className="size-3" />{f.telefone}</p></div></div>{usuario?.papel === "dona" && <p className="mt-3 border-t pt-3 text-xs text-muted-foreground">Total comprado <strong className="float-right text-foreground">{moeda(f.totalCompras)}</strong></p>}</div>)}</div></Card>
-      <Card className="p-5"><h2 className="text-2xl font-semibold uppercase">Últimas compras</h2><div className="mt-4 space-y-2">{dados.compras.map((c) => <div key={c.id} className="rounded-xl border p-4"><div className="flex items-start gap-3"><div className="min-w-0 flex-1"><p className="truncate text-sm font-bold">{c.fornecedorNome}</p><p className="mt-1 text-xs text-muted-foreground">{dataCurta(c.data)} · {c.itens.map((i) => `${i.quantidade} ${i.unidade}(s) de ${i.nome}`).join(", ")}</p></div>{usuario?.papel === "dona" && <strong>{moeda(c.total)}</strong>}<Badge tone={c.status === "paga" ? "success" : "warning"}>{c.status === "paga" ? "Paga" : "A pagar"}</Badge></div></div>)}{!dados.compras.length && <p className="py-10 text-center text-sm text-muted-foreground">Nenhuma compra registrada nesta loja.</p>}</div></Card>
+      {usuario?.papel === "dona" && <HistoricoCompras />}
     </div>
 
     <Modal open={modalFornecedor} onClose={() => setModalFornecedor(false)} title="Novo fornecedor"><div className="space-y-4"><Field label="Nome da empresa"><Input value={fornecedor.nome} onChange={(e) => setFornecedor({ ...fornecedor, nome: e.target.value })} /></Field><Field label="Pessoa de contato"><Input value={fornecedor.contato} onChange={(e) => setFornecedor({ ...fornecedor, contato: e.target.value })} /></Field><Field label="Telefone"><Input value={fornecedor.telefone} onChange={(e) => setFornecedor({ ...fornecedor, telefone: e.target.value })} /></Field><Button size="lg" className="w-full" onClick={async () => { const r = await adicionarFornecedor(fornecedor); if (!r.ok) toast.error(r.erro); else { toast.success("Fornecedor cadastrado."); setModalFornecedor(false); setFornecedor({ nome: "", contato: "", telefone: "" }); } }}>Salvar fornecedor</Button></div></Modal>
