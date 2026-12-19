@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { adminAuth, adminDb } from "./admin.server";
 import { ErroApi } from "./erros.server";
-import { alterarUsuario, configurarLoja, criarLoja, criarUsuario } from "./gestao.server";
+import { alterarUsuario, configurarLoja, criarLoja, criarUsuario, excluirUsuario, registrarAcesso } from "./gestao.server";
 import { operar } from "./operar.server";
 import { definirPin } from "./pin.server";
 
@@ -12,6 +12,8 @@ const ACOES: Record<string, (uid: string, entrada: unknown) => Promise<unknown>>
   configurarLoja: (uid, e) => configurarLoja(adminDb(), uid, e),
   criarUsuario: (uid, e) => criarUsuario(adminDb(), adminAuth(), uid, e),
   alterarUsuario: (uid, e) => alterarUsuario(adminDb(), uid, e),
+  excluirUsuario: (uid, e) => excluirUsuario(adminDb(), adminAuth(), uid, e),
+  registrarAcesso: (uid) => registrarAcesso(adminDb(), uid),
   criarLoja: (uid, e) => criarLoja(adminDb(), uid, e),
 };
 

@@ -59,6 +59,27 @@ export async function alterarUsuario(db: Firestore, uid: string, entrada: unknow
   });
 }
 
+export async function registrarAcesso(db: Firestore, uid: string) {
+  const agora = new Date().toISOString();
+  await db.doc(`usuarios/${uid}`).update({ ultimoAcesso: agora, atualizadoEm: agora }).catch(() => null);
+  return { ok: true };
+}
+
+export async function excluirUsuario(db: Firestore, auth: Auth, uid: string, entrada: unknown) {
+  const p = z.object({ uid: id }).parse(entrada);
+  const ator = await db.runTransaction((tx) => carregarAtor(db, tx, uid));
+  exigirDona(ator);
+  if (p.uid === uid) throw new ErroApi(403, "Você não pode excluir seu próprio usuário.");
+  const alvo = await db.doc(`papeis/${p.uid}`).get();
+  if (!alvo.exists || !(alvo.get("lojas") as string[]).every((l) => ator.lojas.includes(l))) throw new ErroApi(403, "Usuário de outra loja.");
+  await auth.deleteUser(p.uid).catch(() => null);
+  const lote = db.batch();
+  lote.delete(db.doc(`usuarios/${p.uid}`));
+  lote.delete(db.doc(`papeis/${p.uid}`));
+  await lote.commit();
+  return { ok: true };
+}
+
 export async function criarLoja(db: Firestore, uid: string, entrada: unknown) {
   const nome = z.string().trim().min(2).max(100);
   const p = z.object({ nome, apelido: nome, id }).parse(entrada);

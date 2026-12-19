@@ -49,6 +49,7 @@ type Contexto = {
   receberFiado: (clienteId: string, valor: number, forma: Exclude<Pagamento, "Fiado">) => Promise<Resultado>;
   adicionarUsuario: (dados: Pick<Usuario, "nome" | "email" | "papel"> & {senha?: string}) => Promise<Resultado>;
   alternarUsuario: (idUsuario: string) => Promise<void>;
+  excluirUsuario: (idUsuario: string) => Promise<Resultado>;
   salvarConfiguracao: (config: Omit<ConfiguracaoLoja, 'pinDefinido'>) => Promise<Resultado>;
   definirPin: (pin: string) => Promise<Resultado>;
   restaurarDemonstracao: () => void;
@@ -80,7 +81,7 @@ export function AppProvider({children}:{children:ReactNode}){
     }else{
       stop=onAuthStateChanged(firebaseAuth(),async user=>{
         setUsuario(null);setEstado(vazio());limparHistorico();
-        if(user){try{const loaded=await carregarPerfil(user.uid);setUsuario(loaded.usuario);setEstado({lojas:loaded.lojas,lojaAtivaId:loaded.lojas[0]?.id??'',usuarios:[loaded.usuario],dadosPorLoja:{}});}catch(e){toast.error(e instanceof Error?e.message:'Não foi possível carregar seu acesso.');await sairFirebase();}}
+        if(user){try{const loaded=await carregarPerfil(user.uid);void chamar('registrarAcesso',{}).catch(()=>null);setUsuario(loaded.usuario);setEstado({lojas:loaded.lojas,lojaAtivaId:loaded.lojas[0]?.id??'',usuarios:[loaded.usuario],dadosPorLoja:{}});}catch(e){toast.error(e instanceof Error?e.message:'Não foi possível carregar seu acesso.');await sairFirebase();}}
         setCarregando(false);
       });
     }
@@ -166,6 +167,7 @@ export function AppProvider({children}:{children:ReactNode}){
         }catch{ return {ok:false,erro:'Não foi possível criar a conta. Confira os dados e a conexão.'};}
       },
       async alternarUsuario(uid){if(usuario?.papel!=='dona'||uid===usuario.id)return;const target=estado.usuarios.find(u=>u.id===uid);if(!target)return;try{if(firebaseConfigurado)await chamar('alterarUsuario',{uid,ativo:!target.ativo});else setEstado(s=>({...s,usuarios:s.usuarios.map(u=>u.id===uid?{...u,ativo:!u.ativo}:u)}));toast.success(target.ativo?'Acesso desativado.':'Acesso reativado.');}catch{toast.error('Não foi possível alterar o acesso.');}},
+      async excluirUsuario(uid){if(usuario?.papel!=='dona'||uid===usuario.id)return {ok:false,erro:'Apenas a proprietária pode excluir.'};try{if(firebaseConfigurado)await chamar('excluirUsuario',{uid});else setEstado(s=>({...s,usuarios:s.usuarios.filter(u=>u.id!==uid)}));toast.success('Usuário excluído.');return {ok:true};}catch(e){const erro=e instanceof Error?e.message:'Não foi possível excluir o usuário.';toast.error(erro);return {ok:false,erro};}},
       salvarConfiguracao:config=>soDona(async()=>{
         const valida=schemaConfiguracao.parse(config);
         if(firebaseConfigurado)return chamar<Resultado>('configurarLoja',{lojaId:lojaAtual.id,...valida});
