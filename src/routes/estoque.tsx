@@ -10,7 +10,7 @@ import { useApp } from "@/lib/store";
 
 export const Route = createFileRoute("/estoque")({ head: () => criarHead("Estoque", "Produtos, unidades de compra e venda, validade, custos e ajustes de estoque."), component: Estoque });
 
-const vazio = { nome: "", codigo: "", categoria: "Cervejas", preco: "0", custo: "0", estoque: "0", minimo: "0", validade: "", unidade: "unidade" as Unidade, fardoFator: "", fardoPreco: "", ativo: true };
+const vazio = { nome: "", codigo: "", categoria: "Cervejas", preco: "", custo: "", estoque: "", minimo: "", validade: "", unidade: "unidade" as Unidade, fardoFator: "", fardoPreco: "", ativo: true };
 const CATEGORIAS = ["Cervejas", "Bebidas", "Destilados", "Cigarros", "Conveniência"];
 const pct = (n: number) => `${n.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%`;
 
@@ -37,17 +37,19 @@ function Estoque() {
   const [formAberto, setFormAberto] = useState(false);
   const [produtoEditado, setProdutoEditado] = useState<Produto | null>(null);
   const [form, setForm] = useState(vazio);
+  const [criandoCategoria, setCriandoCategoria] = useState(false);
   const [ajustando, setAjustando] = useState<Produto | null>(null);
   const [saldo, setSaldo] = useState("");
   const [motivo, setMotivo] = useState("");
   const produtos = dados.produtos.filter((p) => (filtro === "Todos" || filtro === "Baixo" && p.estoque <= p.estoqueMinimo || filtro === "Validade" && p.validade) && `${p.nome} ${p.codigo}`.toLowerCase().includes(busca.toLowerCase()));
   const investimento = dados.produtos.reduce((s, p) => s + p.estoque * p.custo, 0);
-  const categorias = CATEGORIAS.includes(form.categoria) ? CATEGORIAS : [...CATEGORIAS, form.categoria];
+  const categorias = Array.from(new Set([...CATEGORIAS, ...dados.produtos.map((p) => p.categoria).filter(Boolean)]));
   const campo = (chave: keyof typeof vazio) => (e: { target: { value: string } }) => setForm({ ...form, [chave]: e.target.value });
 
-  function abrirNovo() { setProdutoEditado(null); setForm(vazio); setFormAberto(true); }
+  function abrirNovo() { setCriandoCategoria(false); setProdutoEditado(null); setForm(vazio); setFormAberto(true); }
   function abrirEdicao(p: Produto) {
     const fardo = p.embalagens.find((e) => e.nome === "fardo");
+    setCriandoCategoria(false);
     setProdutoEditado(p);
     setForm({ nome: p.nome, codigo: p.codigo, categoria: p.categoria, preco: String(p.preco), custo: String(p.custo), estoque: String(p.estoque), minimo: String(p.estoqueMinimo), validade: p.validade, unidade: p.unidadeBase, fardoFator: fardo ? String(fardo.fator) : "", fardoPreco: fardo ? String(fardo.preco) : "", ativo: p.ativo });
     setFormAberto(true);
@@ -86,13 +88,25 @@ function Estoque() {
       <form onSubmit={salvar} className="grid gap-4 sm:grid-cols-2">
         <Field label="Nome do produto"><Input required value={form.nome} onChange={campo("nome")} placeholder="Ex.: Cerveja Lata 350ml" /></Field>
         <Field label="Código de barras" {...(/^2\d{12}$/.test(form.codigo) ? { hint: "Código interno da loja (EAN-13 válido)." } : {})}><div className="flex gap-2"><Input required minLength={3} maxLength={40} value={form.codigo} onChange={campo("codigo")} placeholder="Bipe, digite ou gere" className="font-mono" /><Button type="button" variant="secondary" onClick={gerarCodigo} className="shrink-0"><Wand2 className="size-4" />Gerar</Button></div></Field>
-        <Field label="Categoria"><Select value={form.categoria} onChange={campo("categoria")}>{categorias.map((c) => <option key={c}>{c}</option>)}</Select></Field>
+        <Field label={criandoCategoria ? "Nova categoria" : "Categoria"}>
+          {criandoCategoria ? (
+            <div className="flex gap-2">
+              <Input autoFocus required placeholder="Ex.: Vinhos, Tabacaria, Carvão" value={form.categoria} onChange={campo("categoria")} />
+              <Button type="button" variant="ghost" onClick={() => { setCriandoCategoria(false); setForm({ ...form, categoria: categorias[0] || "Cervejas" }); }} className="shrink-0">Cancelar</Button>
+            </div>
+          ) : (
+            <div className="flex gap-2">
+              <Select value={form.categoria} onChange={campo("categoria")} className="flex-1">{categorias.map((c) => <option key={c} value={c}>{c}</option>)}</Select>
+              <Button type="button" variant="secondary" onClick={() => { setCriandoCategoria(true); setForm({ ...form, categoria: "" }); }} className="shrink-0">+ Nova</Button>
+            </div>
+          )}
+        </Field>
         <Field label="Unidade base"><Select value={form.unidade} onChange={campo("unidade")} disabled={produtoEditado !== null}><option value="unidade">Unidade</option><option value="dose">Dose</option></Select></Field>
-        <Field label="Preço de venda (R$)"><Input required min="0.01" step="0.01" type="number" inputMode="decimal" value={form.preco} onChange={campo("preco")} /></Field>
-        {dona && <Field label="Custo por unidade (R$)"><Input min="0" step="0.01" type="number" inputMode="decimal" value={form.custo} onChange={campo("custo")} /></Field>}
+        <Field label="Preço de venda (R$)"><Input required min="0.01" step="0.01" type="number" inputMode="decimal" placeholder="0,00" value={form.preco} onChange={campo("preco")} /></Field>
+        {dona && <Field label="Custo por unidade (R$)"><Input min="0" step="0.01" type="number" inputMode="decimal" placeholder="0,00" value={form.custo} onChange={campo("custo")} /></Field>}
         {dona && <div className="rounded-2xl border border-border bg-secondary/40 p-3 sm:col-span-2"><IndicadorMargem preco={Number(form.preco)} custo={Number(form.custo)} />{Number(form.fardoFator) > 0 && Number(form.fardoPreco) > 0 && <div className="mt-2"><IndicadorMargem rotulo="Fardo:" preco={Number(form.fardoPreco)} custo={Number(form.custo) * Number(form.fardoFator)} /></div>}</div>}
-        {!produtoEditado && <Field label="Estoque inicial"><Input required min="0" type="number" value={form.estoque} onChange={campo("estoque")} /></Field>}
-        <Field label="Estoque mínimo"><Input required min="0" type="number" value={form.minimo} onChange={campo("minimo")} /></Field>
+        {!produtoEditado && <Field label="Estoque inicial"><Input required min="0" type="number" placeholder="0" value={form.estoque} onChange={campo("estoque")} /></Field>}
+        <Field label="Estoque mínimo"><Input required min="0" type="number" placeholder="0" value={form.minimo} onChange={campo("minimo")} /></Field>
         <Field label="Validade"><Input type="date" {...(produtoEditado ? {} : { min: hojeISO() })} value={form.validade} onChange={campo("validade")} /></Field>
         <div className="rounded-2xl border border-primary/20 bg-primary/5 p-4 sm:col-span-2"><p className="mb-3 text-sm font-bold text-primary">Vender em fardo (opcional)</p><div className="grid grid-cols-2 gap-3"><Field label="Quantas unidades?"><Input type="number" min="0" value={form.fardoFator} onChange={campo("fardoFator")} placeholder="Ex.: 12" /></Field><Field label="Preço do fardo (R$)"><Input type="number" min="0" step="0.01" value={form.fardoPreco} onChange={campo("fardoPreco")} placeholder="0,00" /></Field></div></div>
         {produtoEditado && <label className="flex min-h-12 items-center gap-3 rounded-xl border border-border bg-secondary/40 px-4 text-sm font-semibold sm:col-span-2"><input type="checkbox" className="size-5 accent-primary" checked={form.ativo} onChange={(e) => setForm({ ...form, ativo: e.target.checked })} />Produto ativo (aparece no PDV e nas compras)</label>}
