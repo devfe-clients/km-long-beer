@@ -24,7 +24,7 @@ export default defineConfig({
               handler: "NetworkFirst",
             },
             {
-              urlPattern: ({ request, url }) => url.origin === location.origin && ["script", "style", "worker", "font"].includes(request.destination) && /\/assets\/.+\.[a-f0-9]{8,}[.-]/i.test(url.pathname),
+              urlPattern: ({ request, url }) => url.origin === location.origin && ["script", "style", "worker", "font"].includes(request.destination) && /\/assets\/.+-[A-Za-z0-9_-]{8,}\./.test(url.pathname),
               handler: "CacheFirst",
               options: { cacheName: "km-long-assets", expiration: { maxEntries: 100, maxAgeSeconds: 60 * 60 * 24 * 30 } },
             },

@@ -41,8 +41,8 @@ export function observarDados(lojaId:string,u:Usuario,callback:(data:DadosLoja)=
     },error));
   }
   if(u.papel==='dona'){
-    stops.push(onSnapshot(collection(db,'lojas',lojaId,'custosProdutos'),s=>{costs=Object.fromEntries(s.docs.map(d=>[d.id,d.data()['custo'] as number]));send();},error));
-    stops.push(onSnapshot(collection(db,'lojas',lojaId,'vendasFinanceiro'),s=>{finances=Object.fromEntries(s.docs.map(d=>[d.id,d.data()]));send();},error));
+    stops.push(onSnapshot(query(collection(db,'lojas',lojaId,'custosProdutos'),limit(1000)),s=>{costs=Object.fromEntries(s.docs.map(d=>[d.id,d.data()['custo'] as number]));send();},error));
+    stops.push(onSnapshot(query(collection(db,'lojas',lojaId,'vendasFinanceiro'),orderBy('atualizadoEm','desc'),limit(1000)),s=>{finances=Object.fromEntries(s.docs.map(d=>[d.id,d.data()]));send();},error));
   }
   return ()=>stops.forEach(stop=>stop());
 }

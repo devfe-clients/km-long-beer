@@ -1,8 +1,44 @@
 [
-  {"capability":"Código de referência","source":"autosom-gestao.zip","outcome":"Adaptar para adega, preservando a stack TanStack e Firebase","status":"in_progress","next_action":"Reconstruir telas e regras para Km Long Beer"},
-  {"capability":"Identidade visual","source":"adega.png","outcome":"Usar a logo fornecida, sem gerar imagens","status":"in_progress","next_action":"Adicionar logo, favicon e ícones de instalação"},
-  {"capability":"Banco de dados e autenticação","source":"Firebase Auth + Firestore da referência","outcome":"Preservar Firebase por decisão explícita da usuária; não migrar para Lovable Cloud","status":"pending_credentials","next_action":"Configurar um Firebase próprio da Km Long Beer"},
-  {"capability":"Registros existentes","source":"Nenhuma exportação de dados anexada","outcome":"Não importar dados do Adriano Auto Som","status":"not_applicable","next_action":"Usar apenas dados fictícios identificados na demonstração"},
-  {"capability":"Autorização","source":"Regras Firestore inseguras da referência","outcome":"Reescrever com dados sensíveis restritos à proprietária no banco","status":"in_progress","next_action":"Validar regras no Firebase próprio"},
-  {"capability":"Offline e instalação","source":"Requisito da usuária","outcome":"PWA com cache controlado e fila local na demonstração","status":"in_progress","next_action":"Verificar após publicação; offline não é registrado na prévia Lovable"}
+  {
+    "capability": "Código de referência",
+    "source": "autosom-gestao.zip",
+    "outcome": "Adaptar para adega, preservando a stack TanStack e Firebase",
+    "status": "verified",
+    "next_action": "Nenhuma; telas e identidade conferidas na prévia."
+  },
+  {
+    "capability": "Identidade visual",
+    "source": "adega.png",
+    "outcome": "Usar a logo fornecida, sem gerar imagens",
+    "status": "verified",
+    "next_action": "Nenhuma; telas e identidade conferidas na prévia."
+  },
+  {
+    "capability": "Banco de dados e autenticação",
+    "source": "Firebase Auth + Firestore da referência",
+    "outcome": "Preservar Firebase por decisão explícita da usuária; não migrar para Lovable Cloud",
+    "status": "pending_credentials",
+    "next_action": "Configurar um Firebase próprio da Km Long Beer"
+  },
+  {
+    "capability": "Registros existentes",
+    "source": "Nenhuma exportação de dados anexada",
+    "outcome": "Não importar dados do Adriano Auto Som",
+    "status": "not_applicable",
+    "next_action": "Usar apenas dados fictícios identificados na demonstração"
+  },
+  {
+    "capability": "Autorização",
+    "source": "Regras Firestore inseguras da referência",
+    "outcome": "Reescrever com dados sensíveis restritos à proprietária no banco",
+    "status": "implemented_unverified_live",
+    "next_action": "Implantar e testar contas reais de dona e funcionário no Firebase próprio."
+  },
+  {
+    "capability": "Offline e instalação",
+    "source": "Requisito da usuária",
+    "outcome": "PWA com cache controlado e fila local na demonstração",
+    "status": "implemented_unverified_published",
+    "next_action": "Service worker gerado; validar instalação e fila após publicar na Vercel."
+  }
 ]

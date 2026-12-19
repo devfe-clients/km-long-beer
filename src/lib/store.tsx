@@ -99,7 +99,7 @@ export function AppProvider({children}:{children:ReactNode}){
       try{
         const command={id:id('OP'),lojaId:lojaAtual.id,acao,payload};
         if(firebaseConfigurado){
-          if(!online){if(!['finalizarVenda','salvarComanda'].includes(acao))return {ok:false,erro:'Esta operação precisa de internet.'};await enfileirar(usuario.id,command);toast.info('Salvo na fila offline. A venda será validada ao reconectar.');return {ok:true,pendente:true};}
+          if(!online){if(!['finalizarVenda','salvarComanda'].includes(acao))return {ok:false,erro:'Esta operação precisa de internet.'};const raw = payload as { itens?: ItemVenda[] }; const safePayload = raw.itens ? { ...raw, itens: raw.itens.map(({ produtoId, quantidade, unidade }) => ({ produtoId, quantidade, unidade })) } : payload; await enfileirar(usuario.id,{ ...command, payload: safePayload });toast.info('Salvo na fila offline. A venda será validada ao reconectar.');return {ok:true,pendente:true};}
           return await chamar<Resultado>('operar',command);
         }
         const result=applyOperation(command,dados,usuario,new Date().toISOString());
