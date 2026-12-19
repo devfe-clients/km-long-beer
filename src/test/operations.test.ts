@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { applyOperation } from '../../functions/operations.mjs';
 import { criarDadosDemo, USUARIOS_DEMO, lucroEstimado, type DadosLoja, type Usuario } from '@/lib/domain';
-const now='2026-12-18T20:00:00';
+const now=`${new Date().toISOString().slice(0,10)}T20:00:00`;
 const owner=USUARIOS_DEMO[0]!;const employee=USUARIOS_DEMO[1]!;
 function run(acao:string,payload:unknown,data=criarDadosDemo(),user:Usuario=owner){return applyOperation({id:'TEST',lojaId:'loja-1',acao,payload},data,user,now);}
 const sell=(quantidade=1,unidade='unidade',pagamento='Dinheiro')=>({itens:[{produtoId:'P-1',quantidade,unidade}],descontoPercentual:0,pagamento});

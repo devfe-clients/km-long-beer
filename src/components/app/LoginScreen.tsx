@@ -1,7 +1,7 @@
 import { toast } from "sonner";
 import { useState } from "react";
 import { LockKeyhole, ShieldCheck, ShoppingCart, WifiOff } from "lucide-react";
-import logo from "@/assets/km-long-beer-logo.png.asset.json";
+const logo = { url: "/icon-512.png" };
 import { useApp } from "@/lib/store";
 import { firebaseConfigurado } from "@/lib/firebase";
 import { Button, Field, Input } from "./ui";
