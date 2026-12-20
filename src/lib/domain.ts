@@ -134,6 +134,7 @@ export type Movimento = {
   origem: string;
   data: string;
   operadorNome: string;
+  operadorId?: string;
 };
 
 export type EventoAuditoria = {
