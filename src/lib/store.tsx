@@ -40,6 +40,7 @@ type Contexto = {
   registrarSangria: (valor: number, motivo: string, pin?: string) => Promise<Resultado>;
   adicionarProduto: (produto: Omit<Produto, "id" | "ativo" | "ultimaVenda">) => Promise<Resultado>;
   editarProduto: (produtoId: string, dados: Omit<Produto, "id" | "estoque" | "unidadeBase" | "ultimaVenda">) => Promise<Resultado>;
+  excluirProduto: (produtoId: string, motivo: string) => Promise<Resultado>;
   ajustarEstoque: (produtoId: string, saldo: number, motivo: string) => Promise<Resultado>;
   bipar: (codigo: string, quantidade: number, fator: number, tipo: "entrada" | "saida") => Promise<Resultado>;
   adicionarFornecedor: (dados: Omit<Fornecedor, "id" | "totalCompras">) => Promise<Resultado>;
@@ -150,6 +151,7 @@ export function AppProvider({children}:{children:ReactNode}){
       registrarSangria:(valor,motivo,pin)=>executar('registrarSangria',{valor,motivo},pin),
       adicionarProduto:p=>executar('adicionarProduto',p),
       editarProduto:(produtoId,dados)=>executar('editarProduto',{produtoId,...dados}),
+      excluirProduto:(produtoId,motivo)=>executar('excluirProduto',{produtoId,motivo}),
       ajustarEstoque:(produtoId,saldo,motivo)=>executar('ajustarEstoque',{produtoId,saldo,motivo}),
       bipar:(codigo,quantidade,fator,tipo)=>executar('bipar',{codigo,quantidade,fator,tipo}),
       adicionarFornecedor:p=>executar('adicionarFornecedor',p),

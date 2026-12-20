@@ -17,6 +17,7 @@ const schemas = {
   editarProduto:z.object({produtoId:key,nome:text,codigo:z.string().trim().min(3).max(40),categoria:text,preco:positive,custo:amount,estoqueMinimo:amount,validade:z.string().max(10),ativo:z.boolean(),embalagens:z.array(z.object({nome:unit,fator:positive,preco:positive})).max(10)})
     .refine(p=>new Set(p.embalagens.map(e=>e.nome)).size===p.embalagens.length,'Cada embalagem só pode aparecer uma vez.'),
   ajustarEstoque:z.object({produtoId:key,saldo:amount,motivo:text}),
+  excluirProduto:z.object({produtoId:key,motivo:text}),
   bipar:z.object({codigo:z.string().min(3).max(40),quantidade:positive,fator:positive,tipo:z.enum(['entrada','saida'])}),
   adicionarFornecedor:z.object({nome:text,contato:z.string().max(100),telefone:z.string().max(30)}),
   registrarCompra:z.object({fornecedorId:key,pagamento:payment.exclude(['Fiado']),status:z.enum(['paga','a_pagar']),itens:z.array(z.object({produtoId:key,quantidade:positive,unidade:unit,fator:positive,custoTotal:positive})).min(1).max(100)}),
@@ -136,6 +137,13 @@ export function applyOperation(input, state, user, now, contexto={}) {
       if(prod.ativo!==p.ativo)mudancas.push(p.ativo?'reativado':'desativado');
       const {produtoId,...campos}=p;Object.assign(prod,campos);
       log('Produto editado',`${prod.nome}${mudancas.length?` · ${mudancas.join(' · ')}`:''}`);break;
+    }
+    case 'excluirProduto':{
+      const prod=d.produtos.find(x=>x.id===p.produtoId);
+      if(!prod)throw Error('Produto não encontrado.');
+      d.produtos=d.produtos.filter(x=>x.id!==p.produtoId);
+      log('Exclusão de produto',`${prod.nome} (${prod.codigo}) · Motivo: ${p.motivo}`);
+      break;
     }
     case 'ajustarEstoque':{const prod=product(p.produtoId);move(prod,p.saldo-prod.estoque,p.motivo);log('Ajuste de estoque',`${prod.nome} · ${p.motivo}`);break;}
     case 'bipar':{

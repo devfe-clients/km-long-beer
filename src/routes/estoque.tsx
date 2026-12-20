@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useState, type FormEvent } from "react";
-import { AlertTriangle, Boxes, CalendarClock, Edit3, Package, PackagePlus, Save, Search, SlidersHorizontal, Wand2 } from "lucide-react";
+import { AlertTriangle, Boxes, CalendarClock, Edit3, Package, PackagePlus, Save, Search, SlidersHorizontal, Trash2, Wand2 } from "lucide-react";
 import { toast } from "sonner";
 import { Reposicao } from "@/components/app/Reposicao";
 import { Badge, Button, Card, EmptyState, Field, Input, Modal, PageHeader, Select, StatCard } from "@/components/app/ui";
@@ -29,7 +29,7 @@ function IndicadorMargem({ preco, custo, rotulo = "" }: { preco: number; custo: 
 }
 
 function Estoque() {
-  const { dados, usuario, adicionarProduto, editarProduto, ajustarEstoque } = useApp();
+  const { dados, usuario, adicionarProduto, editarProduto, ajustarEstoque, excluirProduto } = useApp();
   const dona = usuario?.papel === "dona";
   const [aba, setAba] = useState<"produtos" | "reposicao">("produtos");
   const [busca, setBusca] = useState("");
@@ -41,6 +41,10 @@ function Estoque() {
   const [ajustando, setAjustando] = useState<Produto | null>(null);
   const [saldo, setSaldo] = useState("");
   const [motivo, setMotivo] = useState("");
+  const [produtoExcluindo, setProdutoExcluindo] = useState<Produto | null>(null);
+  const [motivoExclusao, setMotivoExclusao] = useState("Erro de digitação no cadastro");
+  const [motivoDetalhado, setMotivoDetalhado] = useState("");
+  const [excluindo, setExcluindo] = useState(false);
   const produtos = dados.produtos.filter((p) => (filtro === "Todos" || filtro === "Baixo" && p.estoque <= p.estoqueMinimo || filtro === "Validade" && p.validade) && `${p.nome} ${p.codigo}`.toLowerCase().includes(busca.toLowerCase()));
   const investimento = dados.produtos.reduce((s, p) => s + p.estoque * p.custo, 0);
   const categorias = Array.from(new Set([...CATEGORIAS, ...dados.produtos.map((p) => p.categoria).filter(Boolean)]));
@@ -84,7 +88,8 @@ const r = produtoEditado
       {produtos.length ? <Card className="mt-4 overflow-hidden"><div className="hidden grid-cols-[minmax(0,2fr)_110px_110px_120px_110px_100px] gap-4 border-b bg-secondary/35 px-5 py-3 text-[10px] font-bold uppercase tracking-wider text-muted-foreground lg:grid"><span>Produto</span><span>Preço</span><span>Custo</span><span>Saldo</span><span>Validade</span><span /></div><div className="divide-y">{produtos.map((p) => <div key={p.id} className={`grid gap-3 p-4 lg:grid-cols-[minmax(0,2fr)_110px_110px_120px_110px_100px] lg:items-center lg:gap-4 lg:px-5 lg:py-4 ${p.ativo ? "" : "opacity-55"}`}><div className="flex min-w-0 items-center gap-3"><div className="hidden size-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary sm:flex"><Package className="size-5" /></div><div className="min-w-0"><p className="truncate text-sm font-bold">{p.nome}{!p.ativo && <Badge tone="neutral" className="ml-2">Inativo</Badge>}</p><p className="mt-1 truncate text-[11px] text-muted-foreground">{p.categoria} · {p.codigo}</p><div className="mt-2 flex gap-2 lg:hidden">{p.estoque <= p.estoqueMinimo && <Badge tone="warning">Estoque baixo</Badge>}<span className="text-xs font-bold text-primary">{moeda(p.preco)}</span></div></div></div><p className="hidden text-sm font-bold lg:block">{moeda(p.preco)}</p><p className="hidden text-sm text-muted-foreground lg:block">{moeda(p.custo)}</p><div className="flex items-center justify-between gap-2 lg:block"><span className="text-xs text-muted-foreground lg:hidden">Saldo</span><div><p className={`text-sm font-extrabold ${p.estoque <= p.estoqueMinimo ? "text-warning" : ""}`}>{p.estoque} <span className="text-[10px] font-normal capitalize text-muted-foreground">{p.unidadeBase}(s)</span></p><p className="text-[10px] text-muted-foreground">Mínimo {p.estoqueMinimo}</p></div></div><p className="hidden text-xs text-muted-foreground lg:block">{p.validade ? new Date(`${p.validade}T12:00:00`).toLocaleDateString("pt-BR") : "—"}</p>
       <div className="flex gap-1">
   <Button size="icon" variant="ghost" onClick={() => { setAjustando(p); setSaldo(String(p.estoque)); setMotivo(""); }} aria-label={`Ajustar saldo de ${p.nome}`}><SlidersHorizontal className="size-4" /></Button>
-  <Button size="icon" variant="ghost" onClick={() => abrirEdicao(p)} aria-label={`Editar ${p.nome}`}><Edit3 className="size-4" /></Button></div></div>)}</div></Card> : <Card className="mt-4"><EmptyState title="Nada por aqui" description="Cadastre um produto ou mude os filtros." icon={<Package className="size-7" />} /></Card>}
+  <Button size="icon" variant="ghost" onClick={() => abrirEdicao(p)} aria-label={`Editar ${p.nome}`}><Edit3 className="size-4" /></Button>
+  <Button size="icon" variant="ghost" className="text-destructive hover:bg-destructive/10 hover:text-destructive" onClick={() => { setProdutoExcluindo(p); setMotivoExclusao("Erro de digitação no cadastro"); setMotivoDetalhado(""); }} aria-label={`Excluir ${p.nome}`}><Trash2 className="size-4" /></Button></div></div>)}</div></Card> : <Card className="mt-4"><EmptyState title="Nada por aqui" description="Cadastre um produto ou mude os filtros." icon={<Package className="size-7" />} /></Card>}
     </>}
     <Modal open={formAberto} onClose={() => setFormAberto(false)} title={produtoEditado ? "Editar produto" : "Novo produto"} description={produtoEditado ? "O saldo do estoque não muda aqui: use o ajuste de saldo." : "Cadastre uma vez e use no PDV, bipagem e compras."} wide>
       <form onSubmit={salvar} className="grid gap-4 sm:grid-cols-2">
@@ -117,5 +122,51 @@ const r = produtoEditado
       </form>
     </Modal>
     <Modal open={ajustando !== null} onClose={() => setAjustando(null)} title="Ajustar estoque" description={ajustando?.nome}><div className="space-y-4"><Field label={`Novo saldo em ${ajustando?.unidadeBase ?? "unidades"}`} hint={`Saldo atual: ${ajustando?.estoque ?? 0}`}><Input autoFocus type="number" min="0" value={saldo} onChange={(e) => setSaldo(e.target.value)} /></Field><Field label="Motivo do ajuste"><Input value={motivo} onChange={(e) => setMotivo(e.target.value)} placeholder="Ex.: contagem física ou avaria" /></Field><Button size="lg" className="w-full" onClick={async () => { if (!ajustando) return; const r = await ajustarEstoque(ajustando.id, Number(saldo), motivo); if (!r.ok) toast.error(r.erro); else { toast.success("Estoque ajustado e atividade registrada."); setAjustando(null); } }}><SlidersHorizontal className="size-5" />Salvar ajuste</Button></div></Modal>
+    <Modal open={produtoExcluindo !== null} onClose={() => !excluindo && setProdutoExcluindo(null)} title="Excluir produto" description={`Remover "${produtoExcluindo?.nome}" do estoque.`}>
+      <div className="space-y-4">
+        {produtoExcluindo && produtoExcluindo.estoque > 0 && (
+          <div className="rounded-xl border border-warning/30 bg-warning/10 p-3 text-xs font-semibold text-warning">
+            Atenção: este produto ainda possui {produtoExcluindo.estoque} {produtoExcluindo.unidadeBase}(s) registradas em estoque.
+          </div>
+        )}
+        <Field label="Motivo da exclusão (obrigatório)" hint="Ficará gravado no registro de auditoria para conferência da proprietária">
+          <Select value={motivoExclusao} onChange={(e) => setMotivoExclusao(e.target.value)}>
+            <option value="Erro de digitação no cadastro">Erro de digitação no cadastro</option>
+            <option value="Valores ou preços incorretos">Valores ou preços incorretos</option>
+            <option value="Cadastro duplicado">Cadastro duplicado</option>
+            <option value="Produto descontinuado">Produto descontinuado / não trabalha mais</option>
+            <option value="Produto avariado ou vencido">Produto avariado ou vencido</option>
+            <option value="Outro motivo">Outro motivo</option>
+          </Select>
+        </Field>
+        {motivoExclusao === "Outro motivo" && (
+          <Field label="Especifique o motivo">
+            <Input autoFocus placeholder="Explique por que o produto está sendo removido..." value={motivoDetalhado} onChange={(e) => setMotivoDetalhado(e.target.value)} />
+          </Field>
+        )}
+        <div className="flex justify-end gap-2 pt-2">
+          <Button variant="ghost" onClick={() => setProdutoExcluindo(null)} disabled={excluindo}>Cancelar</Button>
+          <Button
+            variant="danger"
+            disabled={excluindo || (motivoExclusao === "Outro motivo" && !motivoDetalhado.trim())}
+            onClick={async () => {
+              if (!produtoExcluindo) return;
+              const motivoFinal = motivoExclusao === "Outro motivo" ? motivoDetalhado.trim() : (motivoDetalhado.trim() ? `${motivoExclusao} (${motivoDetalhado.trim()})` : motivoExclusao);
+              setExcluindo(true);
+              const r = await excluirProduto(produtoExcluindo.id, motivoFinal);
+              setExcluindo(false);
+              if (!r.ok) toast.error(r.erro);
+              else {
+                toast.success(`"${produtoExcluindo.nome}" foi removido do estoque.`);
+                setProdutoExcluindo(null);
+              }
+            }}
+          >
+            <Trash2 className="size-4" />
+            {excluindo ? "Excluindo..." : "Confirmar exclusão"}
+          </Button>
+        </div>
+      </div>
+    </Modal>
   </>;
 }

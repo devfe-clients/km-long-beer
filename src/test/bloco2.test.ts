@@ -92,6 +92,14 @@ it('funcionário cadastra produto, fornecedor, compra e bipagem', () => {
     const d = run('editarProduto', edicao({ ativo: false })).dados;
     expect(() => run('finalizarVenda', { itens: [{ produtoId: 'P-1', quantidade: 1, unidade: 'unidade' }], descontoPercentual: 0, pagamento: 'PIX' }, d)).toThrow('Produto não encontrado');
   });
+  it('funcionário exclui produto com motivo registrado na auditoria', () => {
+    let dados = criarDadosDemo();
+    const r = run('excluirProduto', { produtoId: 'P-1', motivo: 'Erro de digitação' }, dados, func);
+    expect(r.dados.produtos.find((p) => p.id === 'P-1')).toBeUndefined();
+    expect(r.dados.auditoria[0]!.acao).toBe('Exclusão de produto');
+    expect(r.dados.auditoria[0]!.detalhe).toContain('Erro de digitação');
+    expect(r.dados.auditoria[0]!.usuarioId).toBe(func.id);
+  });
 });
 
 describe('Auditoria de desconto', () => {

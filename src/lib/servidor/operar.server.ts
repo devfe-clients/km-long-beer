@@ -108,7 +108,7 @@ export async function operar(db: Firestore, uid: string, entrada: unknown): Prom
       const provisorio = final.vendas[0]!["numero"] as string;
       final.vendas[0]!["numero"] = rotulo;
       if (result.venda) result.venda.numero = rotulo;
-      // O histórico também precisa citar o número definitivo.
+      //o histórico também precisa citar o número definitivo.
       for (const m of final.movimentos) m["origem"] = String(m["origem"]).replace(provisorio, rotulo);
       for (const a of final.auditoria) a["detalhe"] = String(a["detalhe"]).replace(provisorio, rotulo);
       tx.set(refContador, { numero });
@@ -125,10 +125,13 @@ export async function operar(db: Firestore, uid: string, entrada: unknown): Prom
         tx.set(db.doc(`${base}/${COLECOES[campo]}/${r.id}`), { ...limpar(publico(campo, r)), ...carimbo });
         gravacoes++;
         if (campo === "produtos" && anterior?.["custo"] !== r["custo"]) { tx.set(db.doc(`${base}/custosProdutos/${r.id}`), { custo: r["custo"], ...carimbo }); gravacoes++; }
-        // Cópia completa da venda: a proprietária lê só esta coleção, metade das leituras.
+        //cópia completa da venda: a proprietária lê só esta coleção, metade das leituras.
         if (campo === "vendas") { tx.set(db.doc(`${base}/vendasFinanceiro/${r.id}`), { ...limpar(r), ...carimbo }); gravacoes++; }
       }
-      for (const id of antes.keys()) if (!depois.has(id)) { tx.delete(db.doc(`${base}/${COLECOES[campo]}/${id}`)); gravacoes++; }
+      for (const id of antes.keys()) if (!depois.has(id)) {
+        tx.delete(db.doc(`${base}/${COLECOES[campo]}/${id}`)); gravacoes++;
+        if (campo === "produtos") { tx.delete(db.doc(`${base}/custosProdutos/${id}`)); gravacoes++; }
+      }
     }
     if (gravacoes > 450) throw new ErroApi(409, "Divida esta operação em partes menores.");
     tx.set(opRef, { usuarioId: user.id, data: agora, resultado: JSON.parse(JSON.stringify(result)) });
