@@ -85,17 +85,19 @@ export function observarDados(lojaId:string,u:Pick<Usuario,'id'|'papel'>,callbac
     const aberto=registros[0]?.['abertoEm'] as string|undefined;
     observarTurno(aberto&&aberto<inicioHoje?aberto:inicioHoje);
   });
-  if(dona){
-    stops.set('custos',onSnapshot(col('custosProdutos'),s=>{custos=Object.fromEntries(s.docs.map(d=>[d.id,d.data()['custo'] as number]));enviar();},error));
-    stops.set('config',onSnapshot(doc(db,'lojas',lojaId,'configuracoes','pdv'),s=>{
-      const c=s.data() as Partial<ConfiguracaoLoja>|undefined;
-      configuracao={...CONFIGURACAO_PADRAO,...c,taxas:{...CONFIGURACAO_PADRAO.taxas,...c?.taxas}};enviar();
-    },error));
-    observar('lancamentos','abertos',query(col('financeiro'),where('status','==','aberto')));
-    observar('lancamentos','hoje',query(col('financeiro'),where('dataPagamento','>=',inicioHoje)));
-    observar('compras','pendentes',query(col('compras'),where('status','==','a_pagar')));
-    observar('compras','hoje',query(col('compras'),where('data','>=',inicioHoje)));
-  }
+stops.set('custos',onSnapshot(col('custosProdutos'),s=>{custos=Object.fromEntries(s.docs.map(d=>[d.id,d.data()['custo'] as number]));enviar();},error));
+
+if(dona){
+  stops.set('config',onSnapshot(doc(db,'lojas',lojaId,'configuracoes','pdv'),s=>{
+    const c=s.data() as Partial<ConfiguracaoLoja>|undefined;
+    configuracao={...CONFIGURACAO_PADRAO,...c,taxas:{...CONFIGURACAO_PADRAO.taxas,...c?.taxas}};enviar();
+  },error));
+  observar('lancamentos','abertos',query(col('financeiro'),where('status','==','aberto')));
+  observar('lancamentos','hoje',query(col('financeiro'),where('dataPagamento','>=',inicioHoje)));
+  observar('compras','pendentes',query(col('compras'),where('status','==','a_pagar')));
+  observar('compras','hoje',query(col('compras'),where('data','>=',inicioHoje)));
+}
+
   return ()=>{encerrado=true;stops.forEach(stop=>stop());};
 }
 // Funcionários não recebem custo, taxa nem lucro; zera para a interface não lidar com ausência.

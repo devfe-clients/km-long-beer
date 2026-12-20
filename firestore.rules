@@ -31,7 +31,7 @@ service cloud.firestore {
       allow read: if acessoLoja(lojaId);
       allow write: if false;
       match /produtos/{id} { allow read: if acessoLoja(lojaId); allow write: if false; }
-      match /custosProdutos/{id} { allow read: if donaLoja(lojaId); allow write: if false; }
+      match /custosProdutos/{id} { allow read: if acessoLoja(lojaId); allow write: if false; }
       match /vendasFinanceiro/{id} { allow read: if donaLoja(lojaId); allow write: if false; }
       match /vendas/{id} { allow read: if donaLoja(lojaId) || propriaOperacao(lojaId); allow write: if false; }
       match /caixas/{id} { allow read: if donaLoja(lojaId) || propriaOperacao(lojaId); allow write: if false; }

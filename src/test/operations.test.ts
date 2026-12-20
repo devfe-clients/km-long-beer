@@ -27,7 +27,12 @@ describe('Regras da adega',()=>{
  it('mantém comanda sem baixar estoque até a cobrança',()=>{const r=run('salvarComanda',{nome:'Mesa 1',itens:sell().itens});expect(r.dados.produtos[0]!.estoque).toBe(38);expect(r.dados.comandas).toHaveLength(1);});
  it('PIN enviado dentro do payload não autoriza nada',()=>{const d=run('abrirCaixa',{troco:0},criarDadosDemo(),employee).dados;expect(()=>run('finalizarVenda',{...sell(),descontoPercentual:50,pin:'2580',pinValidado:true},d,employee)).toThrow('autorização');});
  it('PIN validado libera desconto alto e fica na auditoria',()=>{const d=run('abrirCaixa',{troco:0},criarDadosDemo(),employee).dados;const r=comPin('finalizarVenda',{...sell(),descontoPercentual:50},d);expect(r.result.venda!.total).toBe(4.25);expect(r.dados.auditoria[0]!.detalhe).toContain('autorizado por PIN');});
- it('PIN não libera operação exclusiva da proprietária',()=>{expect(()=>comPin('ajustarEstoque',{produtoId:'P-1',saldo:0,motivo:'x'})).toThrow('exclusiva');});
+ it('funcionário ajusta estoque com motivo e o movimento registra sua autoria',()=>{
+  const r=run('ajustarEstoque',{produtoId:'P-1',saldo:30,motivo:'Contagem física'},criarDadosDemo(),employee);
+  expect(r.dados.produtos.find(p=>p.id==='P-1')!.estoque).toBe(30);
+  expect(r.dados.movimentos[0]!.operadorId).toBe(employee.id);
+  expect(r.dados.movimentos[0]!.origem).toBe('Contagem física');
+});
  it('sangria soma o turno e não pode ser fracionada para fugir do PIN',()=>{
   let d=run('abrirCaixa',{troco:500},criarDadosDemo(),employee).dados;
   expect(()=>run('registrarSangria',{valor:200,motivo:'x'},d,employee)).toThrow('autorização');

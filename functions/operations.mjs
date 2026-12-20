@@ -45,7 +45,7 @@ export const ACOES_COM_PIN = new Set(['finalizarVenda','cancelarVenda','registra
 export class PinNecessario extends Error {
   constructor(message){super(message);this.codigo='PIN_NECESSARIO';}
 }
-const ownerActions = new Set(['adicionarProduto','editarProduto','ajustarEstoque','adicionarFornecedor','registrarCompra','adicionarLancamento','quitarLancamento']);
+const ownerActions = new Set(['adicionarLancamento','quitarLancamento']);
 // `contexto` é montado por quem executa (servidor ou demonstração), nunca a partir do payload.
 export function applyOperation(input, state, user, now, contexto={}) {
   const {taxas,limiteSangriaSemPin}={...CONFIGURACAO_PADRAO,...contexto.configuracao};
@@ -138,7 +138,14 @@ export function applyOperation(input, state, user, now, contexto={}) {
       log('Produto editado',`${prod.nome}${mudancas.length?` · ${mudancas.join(' · ')}`:''}`);break;
     }
     case 'ajustarEstoque':{const prod=product(p.produtoId);move(prod,p.saldo-prod.estoque,p.motivo);log('Ajuste de estoque',`${prod.nome} · ${p.motivo}`);break;}
-    case 'bipar':{const prod=d.produtos.find(x=>x.codigo===p.codigo);if(!prod)throw Error('Código não encontrado.');if(!dona)throw Error('Movimentações manuais exigem acesso da proprietária.');if(p.fator!==1&&!prod.embalagens.some(e=>e.fator===p.fator))throw Error('Conversão não cadastrada.');move(prod,p.quantidade*p.fator*(p.tipo==='entrada'?1:-1),'Bipagem');log('Bipagem',prod.nome);break;}
+    case 'bipar':{
+  const prod=d.produtos.find(x=>x.codigo===p.codigo);
+  if(!prod)throw Error('Código não encontrado.');
+  if(p.fator!==1&&!prod.embalagens.some(e=>e.fator===p.fator))throw Error('Conversão não cadastrada.');
+  move(prod,p.quantidade*p.fator*(p.tipo==='entrada'?1:-1),'Bipagem');
+  log('Bipagem',`${prod.nome} · ${p.tipo === 'entrada' ? 'entrada' : 'saída'} registrada por ${user.nome}`);
+  break;
+}
     case 'adicionarFornecedor':d.fornecedores.unshift({...p,id:newId('fornecedor'),totalCompras:0});log('Fornecedor',p.nome);break;
     case 'registrarCompra':{
       const f=d.fornecedores.find(f=>f.id===p.fornecedorId);if(!f)throw Error('Fornecedor não encontrado.');

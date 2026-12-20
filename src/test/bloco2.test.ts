@@ -23,7 +23,56 @@ describe('Margem e markup', () => {
 });
 
 describe('Edição de produto', () => {
-  it('só a proprietária edita', () => { expect(() => run('editarProduto', edicao(), criarDadosDemo(), func)).toThrow('exclusiva'); });
+  it('funcionário pode editar produto sem ver margem ou markup', () => {
+  const r = run('editarProduto', edicao({ preco: 12, custo: 6 }), criarDadosDemo(), func);
+  const produto = r.dados.produtos.find((x) => x.id === 'P-1')!;
+  expect([produto.preco, produto.custo]).toEqual([12, 6]);
+  expect(r.dados.auditoria[0]!.usuarioId).toBe(func.id);
+});
+it('funcionário cadastra produto, fornecedor, compra e bipagem', () => {
+  let dados = criarDadosDemo();
+
+  dados = run('adicionarProduto', {
+    nome: 'Refrigerante 2L',
+    codigo: '2000000000015',
+    categoria: 'Bebidas',
+    preco: 10,
+    custo: 6,
+    estoque: 12,
+    estoqueMinimo: 4,
+    unidadeBase: 'unidade',
+    validade: '',
+    embalagens: [],
+  }, dados, func).dados;
+
+  const produto = dados.produtos.find((p) => p.codigo === '2000000000015')!;
+
+  dados = run('adicionarFornecedor', {
+    nome: 'Distribuidora Teste',
+    contato: 'Ana',
+    telefone: '11999999999',
+  }, dados, func).dados;
+
+  const fornecedor = dados.fornecedores.find((f) => f.nome === 'Distribuidora Teste')!;
+
+  dados = run('registrarCompra', {
+    fornecedorId: fornecedor.id,
+    pagamento: 'PIX',
+    status: 'paga',
+    itens: [{ produtoId: produto.id, quantidade: 2, unidade: 'unidade', fator: 1, custoTotal: 12 }],
+  }, dados, func).dados;
+
+  dados = run('bipar', {
+    codigo: produto.codigo,
+    quantidade: 1,
+    fator: 1,
+    tipo: 'saida',
+  }, dados, func).dados;
+
+  expect(dados.compras).toHaveLength(2);
+  expect(dados.produtos.find((p) => p.id === produto.id)!.estoque).toBe(13);
+});
+
   it('altera preço e custo sem tocar no saldo, e audita a mudança', () => {
     const r = run('editarProduto', edicao({ preco: 12, custo: 6 })); const p = r.dados.produtos.find((x) => x.id === 'P-1')!;
     expect([p.preco, p.custo, p.estoque]).toEqual([12, 6, 38]);
