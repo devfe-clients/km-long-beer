@@ -79,9 +79,14 @@ function PDV() {
         {produtos.length ? <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-3 2xl:grid-cols-4">{produtos.map((p) => <Card key={p.id} className="group overflow-hidden">
           <button className="flex min-h-40 w-full flex-col items-start p-4 text-left transition-colors hover:bg-secondary/40" onClick={() => adicionar(p)}>
             <div className="flex w-full items-start justify-between gap-2"><span className="rounded-lg bg-primary/10 px-2 py-1 text-[9px] font-bold uppercase tracking-wider text-primary">{p.categoria}</span><Plus className="size-5 text-primary" /></div>
-            <p className="mt-3 line-clamp-2 min-h-10 text-sm font-bold leading-snug">{p.nome}</p><p className="mt-2 text-xl font-extrabold text-primary">{moeda(p.preco)}</p><p className={`mt-1 text-[10px] ${p.estoque <= p.estoqueMinimo ? "text-warning" : "text-muted-foreground"}`}>{p.estoque} {p.unidadeBase}(s) disponíveis</p>
+            <p className="mt-3 line-clamp-2 min-h-10 text-sm font-bold leading-snug">{p.nome}</p>
+            <div className="mt-2 flex items-baseline gap-1">
+              <p className="text-xl font-extrabold text-primary">{moeda(p.preco)}</p>
+              {p.embalagens.length > 0 && <span className="text-[10px] font-bold uppercase text-muted-foreground">/ solto</span>}
+            </div>
+            <p className={`mt-1 text-[10px] ${p.estoque <= p.estoqueMinimo ? "text-warning" : "text-muted-foreground"}`}>{p.estoque} {p.unidadeBase}(s) disponíveis</p>
           </button>
-          {p.embalagens.length > 0 && <div className="flex gap-1 border-t p-2">{p.embalagens.slice(0, 2).map((e) => <button key={e.nome} onClick={() => adicionar(p, e)} className="min-h-8 flex-1 rounded-lg bg-secondary px-2 text-[10px] font-bold capitalize hover:bg-accent">{e.nome} · {moeda(e.preco)}</button>)}</div>}
+          {p.embalagens.length > 0 && <div className="flex gap-1 border-t p-2">{p.embalagens.slice(0, 2).map((e) => <button key={e.nome} onClick={() => adicionar(p, e)} className="min-h-8 flex-1 rounded-lg bg-secondary px-2 text-[10px] font-bold capitalize hover:bg-accent hover:text-primary">{e.nome} · {moeda(e.preco)}</button>)}</div>}
         </Card>)}</div> : <Card className="mt-3"><EmptyState title="Nenhum produto" description="Tente outro nome ou categoria." icon={<Search className="size-7" />} /></Card>}
       </div>
 

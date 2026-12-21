@@ -10,7 +10,7 @@ import { useApp } from "@/lib/store";
 
 export const Route = createFileRoute("/estoque")({ head: () => criarHead("Estoque", "Produtos, unidades de compra e venda, validade, custos e ajustes de estoque."), component: Estoque });
 
-const vazio = { nome: "", codigo: "", categoria: "Cervejas", preco: "", custo: "", estoque: "", minimo: "", validade: "", unidade: "unidade" as Unidade, fardoFator: "", fardoPreco: "", ativo: true };
+const vazio = { nome: "", codigo: "", categoria: "Cervejas", preco: "", custo: "", estoque: "", minimo: "", validade: "", unidade: "unidade" as Unidade, embalagemTipo: "caixa" as "caixa" | "fardo" | "pack", embalagemFator: "", embalagemPreco: "", ativo: true };
 const CATEGORIAS = ["Cervejas", "Bebidas", "Destilados", "Cigarros", "Conveniência"];
 const pct = (n: number) => `${n.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%`;
 
@@ -81,10 +81,10 @@ function Estoque() {
 
   function abrirNovo() { setCriandoCategoria(false); setProdutoEditado(null); setForm(vazio); setFormAberto(true); }
   function abrirEdicao(p: Produto) {
-    const fardo = p.embalagens.find((e) => e.nome === "fardo");
+    const emb = p.embalagens.find((e) => e.nome === "caixa" || e.nome === "fardo" || e.nome === "pack");
     setCriandoCategoria(false);
     setProdutoEditado(p);
-    setForm({ nome: p.nome, codigo: p.codigo, categoria: p.categoria, preco: String(p.preco), custo: String(p.custo), estoque: String(p.estoque), minimo: String(p.estoqueMinimo), validade: p.validade, unidade: p.unidadeBase, fardoFator: fardo ? String(fardo.fator) : "", fardoPreco: fardo ? String(fardo.preco) : "", ativo: p.ativo });
+    setForm({ nome: p.nome, codigo: p.codigo, categoria: p.categoria, preco: String(p.preco), custo: String(p.custo), estoque: String(p.estoque), minimo: String(p.estoqueMinimo), validade: p.validade, unidade: p.unidadeBase, embalagemTipo: (emb?.nome as "caixa" | "fardo" | "pack") || "caixa", embalagemFator: emb ? String(emb.fator) : "", embalagemPreco: emb ? String(emb.preco) : "", ativo: p.ativo });
     setFormAberto(true);
   }
   function gerarCodigo() {
@@ -94,10 +94,9 @@ function Estoque() {
 
   async function salvar(e: FormEvent) {
     e.preventDefault();
-    // Edição preserva as embalagens que este formulário não mostra (caixa, pack…).
-    const outras = produtoEditado?.embalagens.filter((emb) => emb.nome !== "fardo") ?? [];
-    const fardo = Number(form.fardoFator) > 0 && Number(form.fardoPreco) > 0 ? [{ nome: "fardo" as const, fator: Number(form.fardoFator), preco: Number(form.fardoPreco) }] : [];
-    const embalagens = [...outras, ...fardo];
+    const outras = produtoEditado?.embalagens.filter((emb) => emb.nome !== form.embalagemTipo) ?? [];
+    const novaEmb = Number(form.embalagemFator) > 0 && Number(form.embalagemPreco) > 0 ? [{ nome: form.embalagemTipo, fator: Number(form.embalagemFator), preco: Number(form.embalagemPreco) }] : [];
+    const embalagens = [...outras, ...novaEmb];
     const comum = { nome: form.nome, codigo: form.codigo.trim(), categoria: form.categoria, preco: Number(form.preco), estoqueMinimo: Number(form.minimo), validade: form.validade, embalagens };
 const r = produtoEditado
   ? await editarProduto(produtoEditado.id, { ...comum, custo: Number(form.custo), ativo: form.ativo })
@@ -145,17 +144,17 @@ const r = produtoEditado
         </Field>
         <Field label="Unidade base">
           <Select value={form.unidade} onChange={campo("unidade")} disabled={produtoEditado !== null}>
-            <option value="unidade">Unidade (lata, garrafa, item avulso)</option>
-            <option value="fardo">Fardo (controlado apenas em fardo fechado)</option>
-            <option value="caixa">Caixa (controlada apenas em caixa fechada)</option>
+            <option value="unidade">Unidade / Solto (cigarro avulso, lata, garrafa, doce)</option>
+            <option value="fardo">Fardo fechado (apenas fardos que nunca são abertos)</option>
+            <option value="caixa">Caixa fechada (apenas caixas que nunca são abertas)</option>
             <option value="dose">Dose (destilados)</option>
           </Select>
         </Field>
-        <Field label="Preço de venda (R$)"><Input required min="0.01" step="0.01" type="number" inputMode="decimal" placeholder="0,00" value={form.preco} onChange={campo("preco")} /></Field>
+        <Field label={form.unidade === "unidade" ? "Preço do solto / unidade (R$)" : "Preço de venda (R$)"}><Input required min="0.01" step="0.01" type="number" inputMode="decimal" placeholder="0,00" value={form.preco} onChange={campo("preco")} /></Field>
         <Field label={`Custo por ${form.unidade} (R$)`}><Input min="0" step="0.01" type="number" inputMode="decimal" placeholder="0,00" value={form.custo} onChange={campo("custo")} /></Field>
-        {dona && <div className="rounded-2xl border border-border bg-secondary/40 p-3 sm:col-span-2"><IndicadorMargem preco={Number(form.preco)} custo={Number(form.custo)} />{form.unidade === "unidade" && Number(form.fardoFator) > 0 && Number(form.fardoPreco) > 0 && <div className="mt-2"><IndicadorMargem rotulo="Fardo:" preco={Number(form.fardoPreco)} custo={Number(form.custo) * Number(form.fardoFator)} /></div>}</div>}
+        {dona && <div className="rounded-2xl border border-border bg-secondary/40 p-3 sm:col-span-2"><IndicadorMargem preco={Number(form.preco)} custo={Number(form.custo)} />{form.unidade === "unidade" && Number(form.embalagemFator) > 0 && Number(form.embalagemPreco) > 0 && <div className="mt-2"><IndicadorMargem rotulo={`${form.embalagemTipo === "caixa" ? "Caixa / Maço" : form.embalagemTipo === "fardo" ? "Fardo" : "Pack"}:`} preco={Number(form.embalagemPreco)} custo={Number(form.custo) * Number(form.embalagemFator)} /></div>}</div>}
 
-        {!produtoEditado && <Field label="Estoque inicial"><Input required min="0" type="number" placeholder="0" value={form.estoque} onChange={campo("estoque")} /></Field>}
+        {!produtoEditado && <Field label="Estoque inicial (em unidades soltas)"><Input required min="0" type="number" placeholder="0" value={form.estoque} onChange={campo("estoque")} /></Field>}
         <Field label="Estoque mínimo"><Input required min="0" type="number" placeholder="0" value={form.minimo} onChange={campo("minimo")} /></Field>
         <Field label="Validade (opcional)" hint="Deixe em branco se não controlar validade.">
           <div className="flex gap-2">
@@ -165,12 +164,24 @@ const r = produtoEditado
         </Field>
         {form.unidade === "unidade" && (
           <div className="rounded-2xl border border-primary/20 bg-primary/5 p-4 sm:col-span-2">
-            <p className="mb-1 text-sm font-bold text-primary">Vender em fardo (opcional)</p>
-            <p className="mb-3 text-xs text-muted-foreground">Preencha se vende a unidade solta, mas também quer opção rápida de vender o fardo com desconto no PDV.</p>
-            <div className="grid grid-cols-2 gap-3">
-              <Field label="Quantas unidades no fardo?"><Input type="number" min="0" value={form.fardoFator} onChange={campo("fardoFator")} placeholder="Ex.: 12" /></Field>
-              <Field label="Preço do fardo (R$)"><Input type="number" min="0" step="0.01" value={form.fardoPreco} onChange={campo("fardoPreco")} placeholder="0,00" /></Field>
+            <p className="mb-1 text-sm font-bold text-primary">Vender também em Caixa / Maço ou Fardo fechado (opcional)</p>
+            <p className="mb-3 text-xs text-muted-foreground">Preencha se o produto também pode ser vendido fechado (ex.: maço de cigarro com 20, fardo de cerveja com 12). No PDV aparecerão os botões de vender solto e fechado.</p>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+              <Field label="Tipo de embalagem">
+                <Select value={form.embalagemTipo} onChange={campo("embalagemTipo")}>
+                  <option value="caixa">Caixa / Maço</option>
+                  <option value="fardo">Fardo</option>
+                  <option value="pack">Pack</option>
+                </Select>
+              </Field>
+              <Field label="Quantas unidades vêm?"><Input type="number" min="0" value={form.embalagemFator} onChange={campo("embalagemFator")} placeholder="Ex.: 20" /></Field>
+              <Field label="Preço fechado (R$)"><Input type="number" min="0" step="0.01" value={form.embalagemPreco} onChange={campo("embalagemPreco")} placeholder="0,00" /></Field>
             </div>
+            {!produtoEditado && Number(form.embalagemFator) > 0 && (
+              <p className="mt-3 text-xs text-muted-foreground">
+                Dica de estoque: se você tem caixas fechadas, multiplique o total de caixas por {form.embalagemFator} e coloque no campo Estoque inicial (ex.: 20 caixas × {form.embalagemFator} = {20 * Number(form.embalagemFator)} unidades).
+              </p>
+            )}
           </div>
         )}
 
