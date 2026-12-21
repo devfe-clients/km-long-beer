@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useState, type FormEvent } from "react";
-import { AlertTriangle, Boxes, CalendarClock, Edit3, Package, PackagePlus, Save, Search, SlidersHorizontal, Trash2, Wand2 } from "lucide-react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { AlertTriangle, Boxes, CalendarClock, Camera, Edit3, Package, PackagePlus, Save, Search, SlidersHorizontal, Trash2, Wand2, X } from "lucide-react";
 import { toast } from "sonner";
 import { Reposicao } from "@/components/app/Reposicao";
 import { Badge, Button, Card, EmptyState, Field, Input, Modal, PageHeader, Select, StatCard } from "@/components/app/ui";
@@ -45,6 +45,35 @@ function Estoque() {
   const [motivoExclusao, setMotivoExclusao] = useState("Erro de digitação no cadastro");
   const [motivoDetalhado, setMotivoDetalhado] = useState("");
   const [excluindo, setExcluindo] = useState(false);
+  const [cameraAberta, setCameraAberta] = useState(false);
+  const [lendoCamera, setLendoCamera] = useState(false);
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const controlesCamera = useRef<{ stop: () => void } | null>(null);
+
+  useEffect(() => () => controlesCamera.current?.stop(), []);
+  useEffect(() => {
+    if (!cameraAberta || !videoRef.current) return;
+    let ativo = true;
+    setLendoCamera(true);
+    void import("@zxing/browser").then(({ BrowserMultiFormatReader }) => {
+      if (!ativo || !videoRef.current) return;
+      const reader = new BrowserMultiFormatReader();
+      void reader.decodeFromVideoDevice(undefined, videoRef.current, (result) => {
+        if (result) {
+          const lido = result.getText();
+          setForm((f) => ({ ...f, codigo: lido }));
+          setCameraAberta(false);
+          controlesCamera.current?.stop();
+          toast.success("Código lido com sucesso!");
+        }
+      }).then((c) => { if (!ativo) c.stop(); else controlesCamera.current = c; }).catch(() => {
+        toast.error("Não foi possível acessar a câmera. Confira a permissão do navegador.");
+        setCameraAberta(false);
+      });
+    }).finally(() => { if (ativo) setLendoCamera(false); });
+    return () => { ativo = false; controlesCamera.current?.stop(); };
+  }, [cameraAberta]);
+
   const produtos = dados.produtos.filter((p) => (filtro === "Todos" || filtro === "Baixo" && p.estoque <= p.estoqueMinimo || filtro === "Validade" && p.validade) && `${p.nome} ${p.codigo}`.toLowerCase().includes(busca.toLowerCase()));
   const investimento = dados.produtos.reduce((s, p) => s + p.estoque * p.custo, 0);
   const categorias = Array.from(new Set([...CATEGORIAS, ...dados.produtos.map((p) => p.categoria).filter(Boolean)]));
@@ -94,7 +123,13 @@ const r = produtoEditado
     <Modal open={formAberto} onClose={() => setFormAberto(false)} title={produtoEditado ? "Editar produto" : "Novo produto"} description={produtoEditado ? "O saldo do estoque não muda aqui: use o ajuste de saldo." : "Cadastre uma vez e use no PDV, bipagem e compras."} wide>
       <form onSubmit={salvar} className="grid gap-4 sm:grid-cols-2">
         <Field label="Nome do produto"><Input required value={form.nome} onChange={campo("nome")} placeholder="Ex.: Cerveja Lata 350ml" /></Field>
-        <Field label="Código de barras" {...(/^2\d{12}$/.test(form.codigo) ? { hint: "Código interno da loja (EAN-13 válido)." } : {})}><div className="flex gap-2"><Input required minLength={3} maxLength={40} value={form.codigo} onChange={campo("codigo")} placeholder="Bipe, digite ou gere" className="font-mono" /><Button type="button" variant="secondary" onClick={gerarCodigo} className="shrink-0"><Wand2 className="size-4" />Gerar</Button></div></Field>
+        <Field label="Código de barras" {...(/^2\d{12}$/.test(form.codigo) ? { hint: "Código interno da loja (EAN-13 válido)." } : {})}>
+          <div className="flex gap-2">
+            <Input required minLength={3} maxLength={40} value={form.codigo} onChange={campo("codigo")} placeholder="Bipe, digite ou gere" className="min-w-0 flex-1 font-mono" />
+            <Button type="button" variant="secondary" onClick={() => setCameraAberta(true)} className="shrink-0"><Camera className="size-4" />Bipar</Button>
+            <Button type="button" variant="secondary" onClick={gerarCodigo} className="shrink-0"><Wand2 className="size-4" />Gerar</Button>
+          </div>
+        </Field>
         <Field label={criandoCategoria ? "Nova categoria" : "Categoria"}>
           {criandoCategoria ? (
             <div className="flex gap-2">
@@ -108,15 +143,37 @@ const r = produtoEditado
             </div>
           )}
         </Field>
-        <Field label="Unidade base"><Select value={form.unidade} onChange={campo("unidade")} disabled={produtoEditado !== null}><option value="unidade">Unidade</option><option value="dose">Dose</option></Select></Field>
+        <Field label="Unidade base">
+          <Select value={form.unidade} onChange={campo("unidade")} disabled={produtoEditado !== null}>
+            <option value="unidade">Unidade (lata, garrafa, item avulso)</option>
+            <option value="fardo">Fardo (controlado apenas em fardo fechado)</option>
+            <option value="caixa">Caixa (controlada apenas em caixa fechada)</option>
+            <option value="dose">Dose (destilados)</option>
+          </Select>
+        </Field>
         <Field label="Preço de venda (R$)"><Input required min="0.01" step="0.01" type="number" inputMode="decimal" placeholder="0,00" value={form.preco} onChange={campo("preco")} /></Field>
-<Field label="Custo por unidade (R$)"><Input min="0" step="0.01" type="number" inputMode="decimal" placeholder="0,00" value={form.custo} onChange={campo("custo")} /></Field>
-{dona && <div className="rounded-2xl border border-border bg-secondary/40 p-3 sm:col-span-2"><IndicadorMargem preco={Number(form.preco)} custo={Number(form.custo)} />{Number(form.fardoFator) > 0 && Number(form.fardoPreco) > 0 && <div className="mt-2"><IndicadorMargem rotulo="Fardo:" preco={Number(form.fardoPreco)} custo={Number(form.custo) * Number(form.fardoFator)} /></div>}</div>}
+        <Field label={`Custo por ${form.unidade} (R$)`}><Input min="0" step="0.01" type="number" inputMode="decimal" placeholder="0,00" value={form.custo} onChange={campo("custo")} /></Field>
+        {dona && <div className="rounded-2xl border border-border bg-secondary/40 p-3 sm:col-span-2"><IndicadorMargem preco={Number(form.preco)} custo={Number(form.custo)} />{form.unidade === "unidade" && Number(form.fardoFator) > 0 && Number(form.fardoPreco) > 0 && <div className="mt-2"><IndicadorMargem rotulo="Fardo:" preco={Number(form.fardoPreco)} custo={Number(form.custo) * Number(form.fardoFator)} /></div>}</div>}
 
         {!produtoEditado && <Field label="Estoque inicial"><Input required min="0" type="number" placeholder="0" value={form.estoque} onChange={campo("estoque")} /></Field>}
         <Field label="Estoque mínimo"><Input required min="0" type="number" placeholder="0" value={form.minimo} onChange={campo("minimo")} /></Field>
-        <Field label="Validade"><Input type="date" {...(produtoEditado ? {} : { min: hojeISO() })} value={form.validade} onChange={campo("validade")} /></Field>
-        <div className="rounded-2xl border border-primary/20 bg-primary/5 p-4 sm:col-span-2"><p className="mb-3 text-sm font-bold text-primary">Vender em fardo (opcional)</p><div className="grid grid-cols-2 gap-3"><Field label="Quantas unidades?"><Input type="number" min="0" value={form.fardoFator} onChange={campo("fardoFator")} placeholder="Ex.: 12" /></Field><Field label="Preço do fardo (R$)"><Input type="number" min="0" step="0.01" value={form.fardoPreco} onChange={campo("fardoPreco")} placeholder="0,00" /></Field></div></div>
+        <Field label="Validade (opcional)" hint="Deixe em branco se não controlar validade.">
+          <div className="flex gap-2">
+            <Input type="date" value={form.validade} onChange={campo("validade")} className="flex-1" />
+            {form.validade && <Button type="button" variant="ghost" size="sm" onClick={() => setForm({ ...form, validade: "" })} className="shrink-0 text-xs text-muted-foreground hover:text-foreground">Limpar</Button>}
+          </div>
+        </Field>
+        {form.unidade === "unidade" && (
+          <div className="rounded-2xl border border-primary/20 bg-primary/5 p-4 sm:col-span-2">
+            <p className="mb-1 text-sm font-bold text-primary">Vender em fardo (opcional)</p>
+            <p className="mb-3 text-xs text-muted-foreground">Preencha se vende a unidade solta, mas também quer opção rápida de vender o fardo com desconto no PDV.</p>
+            <div className="grid grid-cols-2 gap-3">
+              <Field label="Quantas unidades no fardo?"><Input type="number" min="0" value={form.fardoFator} onChange={campo("fardoFator")} placeholder="Ex.: 12" /></Field>
+              <Field label="Preço do fardo (R$)"><Input type="number" min="0" step="0.01" value={form.fardoPreco} onChange={campo("fardoPreco")} placeholder="0,00" /></Field>
+            </div>
+          </div>
+        )}
+
         {produtoEditado && <label className="flex min-h-12 items-center gap-3 rounded-xl border border-border bg-secondary/40 px-4 text-sm font-semibold sm:col-span-2"><input type="checkbox" className="size-5 accent-primary" checked={form.ativo} onChange={(e) => setForm({ ...form, ativo: e.target.checked })} />Produto ativo (aparece no PDV e nas compras)</label>}
         <Button size="lg" type="submit" className="sm:col-span-2">{produtoEditado ? <Save className="size-5" /> : <PackagePlus className="size-5" />}{produtoEditado ? "Salvar alterações" : "Cadastrar produto"}</Button>
       </form>
@@ -168,5 +225,20 @@ const r = produtoEditado
         </div>
       </div>
     </Modal>
+    {cameraAberta && (
+      <div className="fixed inset-0 z-[90] flex items-center justify-center bg-black/80 p-4 backdrop-blur-md">
+        <div className="w-full max-w-lg rounded-3xl border border-border bg-popover p-5 shadow-2xl">
+          <div className="mb-4 flex items-center justify-between text-foreground">
+            <div>
+              <p className="font-bold">Aponte para o código de barras</p>
+              <p className="text-xs text-muted-foreground">{lendoCamera ? "Abrindo câmera…" : "A leitura é automática"}</p>
+            </div>
+            <Button variant="ghost" size="icon" onClick={() => setCameraAberta(false)} aria-label="Fechar câmera"><X className="size-5" /></Button>
+          </div>
+          <video ref={videoRef} className="aspect-[4/3] w-full rounded-2xl bg-black object-cover" muted playsInline />
+          <p className="mt-4 text-center text-xs text-muted-foreground">Posicione o código de barras do produto na área visível.</p>
+        </div>
+      </div>
+    )}
   </>;
 }

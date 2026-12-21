@@ -105,7 +105,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const bloqueado = atual?.dona && usuario.papel !== "dona";
   const alertas = dados.produtos.filter((p) => p.estoque <= p.estoqueMinimo).length;
 
-  return <div className="min-h-screen bg-background">
+  return <div className="min-h-screen w-full overflow-x-hidden bg-background">
     <aside className="fixed inset-y-0 left-0 z-40 hidden w-64 border-r border-sidebar-border lg:block"><Lateral /></aside>
     {menu && <div className="fixed inset-0 z-[70] bg-black/70 lg:hidden" onMouseDown={(e) => { if (e.target === e.currentTarget) setMenu(false); }}><aside className="h-full w-[86vw] max-w-72 border-r border-sidebar-border"><div className="absolute left-[min(74vw,15rem)] top-4"><Button variant="secondary" size="icon" onClick={() => setMenu(false)} aria-label="Fechar menu"><X /></Button></div><Lateral fechar={() => setMenu(false)} /></aside></div>}
     <div className="lg:pl-64">

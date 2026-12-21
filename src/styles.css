@@ -98,6 +98,11 @@
 
 @layer base {
   * { border-color: var(--color-border); }
+  html, body {
+    overflow-x: hidden;
+    max-width: 100vw;
+    overscroll-behavior-x: none;
+  }
   html { background: var(--color-background); }
   body {
     background-color: var(--color-background);
