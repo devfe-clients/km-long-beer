@@ -23,6 +23,8 @@ function PDV() {
   const { comAutorizacao, modalPin } = useAutorizacao();
   const [clienteId, setClienteId] = useState("");
   const [finalizando, setFinalizando] = useState(false);
+  const [itemReajuste, setItemReajuste] = useState<ItemVenda | null>(null);
+  const [precoReajuste, setPrecoReajuste] = useState("");
   const [modalCaixa, setModalCaixa] = useState<"abrir" | "fechar" | "sangria" | null>(null);
   const [valorCaixa, setValorCaixa] = useState("");
   const [motivo, setMotivo] = useState("");
@@ -94,7 +96,16 @@ function PDV() {
         <div className="flex items-center justify-between border-b p-4"><div><h2 className="text-2xl font-semibold uppercase">Carrinho</h2><p className="text-xs text-muted-foreground">{carrinho.reduce((s, i) => s + i.quantidade, 0)} itens</p></div>{carrinho.length > 0 && <Button variant="ghost" size="icon" onClick={() => setCarrinho([])} aria-label="Limpar carrinho"><Trash2 className="size-4" /></Button>}</div>
         <div className="max-h-[38vh] min-h-32 overflow-y-auto p-3 scrollbar-subtle">
           {!carrinho.length ? <div className="py-10 text-center"><ShoppingCart className="mx-auto size-8 text-muted-foreground/50" /><p className="mt-3 text-sm text-muted-foreground">Toque em um produto para começar.</p></div> : carrinho.map((item) => <div key={`${item.produtoId}-${item.unidade}`} className="mb-2 rounded-xl bg-secondary/55 p-3">
-            <div className="flex items-start gap-2"><div className="min-w-0 flex-1"><p className="truncate text-xs font-bold">{item.nome}</p><p className="mt-1 text-[10px] capitalize text-muted-foreground">{item.unidade} · {moeda(item.precoUnitario)}</p></div><button aria-label={`Remover ${item.nome}`} onClick={() => setCarrinho((a) => a.filter((i) => i !== item))} className="text-muted-foreground hover:text-destructive"><X className="size-4" /></button></div>
+            <div className="flex items-start gap-2">
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-xs font-bold">{item.nome}</p>
+                <div className="mt-1 flex items-center gap-2">
+                  <p className="text-[10px] capitalize text-muted-foreground">{item.unidade} · {moeda(item.precoUnitario)}</p>
+                  <button type="button" onClick={() => { setItemReajuste(item); setPrecoReajuste(String(item.precoUnitario)); }} className="rounded bg-primary/10 px-1.5 py-0.5 text-[10px] font-bold text-primary hover:bg-primary/20">Reajuste</button>
+                </div>
+              </div>
+              <button aria-label={`Remover ${item.nome}`} onClick={() => setCarrinho((a) => a.filter((i) => i !== item))} className="text-muted-foreground hover:text-destructive"><X className="size-4" /></button>
+            </div>
             <div className="mt-3 flex items-center justify-between"><div className="flex items-center gap-1"><Button size="icon" variant="secondary" className="size-8 min-h-8" onClick={() => quantidade(item, -1)} aria-label="Diminuir quantidade"><Minus className="size-3" /></Button><span className="w-9 text-center text-sm font-bold">{item.quantidade}</span><Button size="icon" variant="secondary" className="size-8 min-h-8" onClick={() => quantidade(item, 1)} aria-label="Aumentar quantidade"><Plus className="size-3" /></Button></div><strong className="text-sm">{moeda(item.precoUnitario * item.quantidade)}</strong></div>
           </div>)}
         </div>
@@ -121,6 +132,29 @@ function PDV() {
     <Modal open={modalComanda} onClose={() => setModalComanda(false)} title="Comandas" description="Opcional: guarde uma conta para cobrar depois." wide>
       {carrinho.length > 0 && <div className="mb-5 rounded-2xl bg-secondary/60 p-4"><Field label="Nome da mesa ou cliente"><div className="flex gap-2"><Input value={nomeComanda} onChange={(e) => setNomeComanda(e.target.value)} placeholder="Ex.: Mesa 3" /><Button onClick={async () => { const r = await salvarComanda(nomeComanda, carrinho); if (!r.ok) toast.error(r.erro); else { toast.success("Comanda salva."); setCarrinho([]); setModalComanda(false); } }}>Salvar</Button></div></Field></div>}
       <div className="space-y-3">{dados.comandas.map((c) => <div key={c.id} className="flex items-center gap-3 rounded-xl border p-4"><div className="min-w-0 flex-1"><p className="font-bold">{c.nome}</p><p className="text-xs text-muted-foreground">{c.itens.length} itens · {moeda(c.itens.reduce((s, i) => s + i.precoUnitario * i.quantidade, 0))}</p></div><Button size="sm" onClick={() => { setCarrinho(c.itens); setComandaAtiva(c.id); setModalComanda(false); }}>Cobrar</Button><Button size="icon" variant="ghost" aria-label={`Excluir comanda ${c.nome}`} onClick={() => removerComanda(c.id)}><Trash2 className="size-4" /></Button></div>)}{!dados.comandas.length && <p className="py-6 text-center text-sm text-muted-foreground">Nenhuma comanda aberta.</p>}</div>
+    </Modal>
+
+    <Modal open={itemReajuste !== null} onClose={() => setItemReajuste(null)} title="Reajuste de preço" description={itemReajuste ? `${itemReajuste.nome} · ${itemReajuste.unidade}` : undefined}>
+      <div className="space-y-4">
+        <Field label="Preço unitário para esta venda (R$)" hint="Você pode vender mais barato ou mais caro do que o valor cadastrado.">
+          <Input autoFocus type="number" min="0.01" step="0.01" value={precoReajuste} onChange={(e) => setPrecoReajuste(e.target.value)} placeholder="0,00" />
+        </Field>
+        <div className="flex gap-2">
+          {itemReajuste && (() => {
+            const pOriginal = dados.produtos.find((p) => p.id === itemReajuste.produtoId);
+            const precoBase = itemReajuste.unidade === pOriginal?.unidadeBase ? pOriginal?.preco : pOriginal?.embalagens.find((e) => e.nome === itemReajuste.unidade)?.preco;
+            return precoBase ? <Button type="button" variant="outline" className="flex-1" onClick={() => setPrecoReajuste(String(precoBase))}>Restaurar ({moeda(precoBase)})</Button> : null;
+          })()}
+          <Button type="button" className="flex-1" onClick={() => {
+            if (!itemReajuste) return;
+            const novo = Number(precoReajuste.replace(",", "."));
+            if (!novo || novo <= 0) { toast.error("Informe um preço maior que zero."); return; }
+            setCarrinho((atual) => atual.map((i) => i === itemReajuste ? { ...i, precoUnitario: novo } : i));
+            toast.success("Preço reajustado no carrinho.");
+            setItemReajuste(null);
+          }}>Confirmar</Button>
+        </div>
+      </div>
     </Modal>
     {modalPin}
   </>;

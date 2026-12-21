@@ -5,7 +5,7 @@ const text = z.string().trim().min(1).max(160);
 const key = z.string().min(1).max(100).regex(/^[\w-]+$/);
 const payment = z.enum(['Dinheiro','PIX','Crédito','Débito','Fiado']);
 const unit = z.enum(['unidade','fardo','caixa','dose','pack']);
-const item = z.object({produtoId:key,quantidade:positive,unidade:unit});
+const item = z.object({produtoId:key,quantidade:positive,unidade:unit,precoUnitario:positive.optional()});
 const schemas = {
   finalizarVenda: z.object({itens:z.array(item).min(1).max(100),descontoPercentual:z.number().finite().min(0).max(100),pagamento:payment,parcelas:z.number().int().min(1).max(24).optional(),clienteId:key.optional(),comandaId:key.optional()}),
   cancelarVenda:z.object({vendaId:key}),
@@ -72,7 +72,8 @@ export function applyOperation(input, state, user, now, contexto={}) {
     const prod=product(i.produtoId);
     const packaging=i.unidade===prod.unidadeBase?{fator:1,preco:prod.preco}:prod.embalagens.find(e=>e.nome===i.unidade);
     if(!packaging)throw Error('Unidade não cadastrada para o produto.');
-    return {produtoId:prod.id,nome:prod.nome,quantidade:i.quantidade,unidade:i.unidade,fator:packaging.fator,precoUnitario:packaging.preco,custoUnitario:prod.custo};
+    const precoUnitario=typeof i.precoUnitario==='number'&&i.precoUnitario>0?round(i.precoUnitario):packaging.preco;
+    return {produtoId:prod.id,nome:prod.nome,quantidade:i.quantidade,unidade:i.unidade,fator:packaging.fator,precoUnitario,custoUnitario:prod.custo};
   });
   let result={ok:true};
   switch(input.acao){
