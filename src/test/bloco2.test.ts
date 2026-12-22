@@ -67,6 +67,7 @@ it('funcionário cadastra produto, fornecedor, compra e bipagem', () => {
     quantidade: 1,
     fator: 1,
     tipo: 'saida',
+    motivo: 'Avaria no transporte',
   }, dados, func).dados;
 
   expect(dados.compras).toHaveLength(2);

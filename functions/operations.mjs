@@ -18,7 +18,7 @@ const schemas = {
     .refine(p=>new Set(p.embalagens.map(e=>e.nome)).size===p.embalagens.length,'Cada embalagem só pode aparecer uma vez.'),
   ajustarEstoque:z.object({produtoId:key,saldo:amount,motivo:text}),
   excluirProduto:z.object({produtoId:key,motivo:text}),
-  bipar:z.object({codigo:z.string().min(3).max(40),quantidade:positive,fator:positive,tipo:z.enum(['entrada','saida'])}),
+  bipar:z.object({codigo:z.string().min(3).max(40),quantidade:positive,fator:positive,tipo:z.enum(['entrada','saida']),motivo:z.string().trim().max(160).optional()}).refine(p=>p.tipo!=='saida'||Boolean(p.motivo&&p.motivo.length>0),'Informe o motivo da saída do estoque.'),
   adicionarFornecedor:z.object({nome:text,contato:z.string().max(100),telefone:z.string().max(30)}),
   registrarCompra:z.object({fornecedorId:key,pagamento:payment.exclude(['Fiado']),status:z.enum(['paga','a_pagar']),itens:z.array(z.object({produtoId:key,quantidade:positive,unidade:unit,fator:positive,custoTotal:positive})).min(1).max(100)}),
   adicionarLancamento:z.object({tipo:z.enum(['pagar','receber']),descricao:text,categoria:text,valor:positive,vencimento:z.string().regex(/^\d{4}-\d{2}-\d{2}$/)}),
@@ -151,8 +151,10 @@ export function applyOperation(input, state, user, now, contexto={}) {
   const prod=d.produtos.find(x=>x.codigo===p.codigo);
   if(!prod)throw Error('Código não encontrado.');
   if(p.fator!==1&&!prod.embalagens.some(e=>e.fator===p.fator))throw Error('Conversão não cadastrada.');
-  move(prod,p.quantidade*p.fator*(p.tipo==='entrada'?1:-1),'Bipagem');
-  log('Bipagem',`${prod.nome} · ${p.tipo === 'entrada' ? 'entrada' : 'saída'} registrada por ${user.nome}`);
+  if(p.tipo==='saida'&&!p.motivo?.trim())throw Error('Informe o motivo da saída do estoque.');
+  const origem=p.tipo==='saida'?`Saída: ${p.motivo}`:'Bipagem';
+  move(prod,p.quantidade*p.fator*(p.tipo==='entrada'?1:-1),origem);
+  log('Bipagem',`${prod.nome} · ${p.tipo === 'entrada' ? 'entrada' : `saída (${p.motivo})`} registrada por ${user.nome}`);
   break;
 }
     case 'adicionarFornecedor':d.fornecedores.unshift({...p,id:newId('fornecedor'),totalCompras:0});log('Fornecedor',p.nome);break;
