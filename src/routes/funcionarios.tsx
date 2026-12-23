@@ -115,7 +115,7 @@ function Funcionarios() {
                             <div className="flex min-w-0 flex-wrap items-center gap-2">
                               <span className="text-muted-foreground">{horaCurta(sg.data)}</span>
                               <span className="break-words">{sg.motivo}</span>
-                              {sg.autorizada && <Badge tone="gold">Com PIN</Badge>}
+                              {sg.autorizada && selecionado?.papel !== "dona" && <Badge tone="gold">Com PIN</Badge>}
                             </div>
                             <strong className="shrink-0">{moeda(sg.valor)}</strong>
                           </li>
