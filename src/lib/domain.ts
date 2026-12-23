@@ -389,6 +389,46 @@ export function analisarVendas(vendas: Venda[]) {
   };
 }
 
+/* ---------- Extrato do funcionário ---------- */
+export type ProdutoRanking = { chave: string; produtoId: string; nome: string; unidade: Unidade; quantidade: number; total: number };
+
+/**
+ * Avulso e caixa/fardo do mesmo produto contam em linhas separadas.
+ * `total` é o bruto (antes do desconto da venda); custo e lucro ficam de fora.
+ */
+export function rankingProdutos(vendas: Venda[]): ProdutoRanking[] {
+  const mapa = new Map<string, ProdutoRanking>();
+  for (const venda of vendas) {
+    if (venda.status !== "concluida") continue;
+    for (const item of venda.itens) {
+      const chave = `${item.produtoId}:${item.unidade}`;
+      const linha = mapa.get(chave) ?? { chave, produtoId: item.produtoId, nome: item.nome, unidade: item.unidade, quantidade: 0, total: 0 };
+      linha.quantidade += item.quantidade;
+      linha.total += item.precoUnitario * item.quantidade;
+      mapa.set(chave, linha);
+    }
+  }
+  return [...mapa.values()]
+    .map((l) => ({ ...l, quantidade: arredondar(l.quantidade), total: arredondar(l.total) }))
+    .sort((a, b) => b.quantidade - a.quantidade || b.total - a.total || a.nome.localeCompare(b.nome, "pt-BR"));
+}
+
+/** Saldo de quebra (negativo) ou sobra (positivo) dos caixas já fechados. */
+export function diferencaAcumulada(caixas: Caixa[]) {
+  const fechados = caixas.filter((c) => c.status === "fechado" && c.diferenca !== undefined);
+  // `|| 0` evita o -0, que seria exibido como "-R$ 0,00".
+  const valor = arredondar(fechados.reduce((s, c) => s + c.diferenca!, 0)) || 0;
+  return { valor, caixas: fechados.length };
+}
+
+export function resumirRecebimentos(pagamentos: PagamentoFiado[], clientes: Cliente[]) {
+  const nomes = new Map(clientes.map((c) => [c.id, c.nome]));
+  return {
+    itens: pagamentos.map((p) => ({ ...p, clienteNome: nomes.get(p.clienteId) ?? "Cliente não informado" })),
+    total: arredondar(pagamentos.reduce((s, p) => s + p.valor, 0)),
+  };
+}
+
 export function calcularVenda(itens: ItemVenda[], descontoPercentual: number, pagamento: Pagamento, taxas: Taxas = CONFIGURACAO_PADRAO.taxas, parcelas = 1) {
   const subtotal = arredondar(itens.reduce((total, item) => total + item.precoUnitario * item.quantidade, 0));
   const desconto = arredondar(subtotal * Math.max(0, descontoPercentual) / 100);
