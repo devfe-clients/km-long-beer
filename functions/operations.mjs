@@ -9,7 +9,7 @@ const item = z.object({produtoId:key,quantidade:positive,unidade:unit,precoUnita
 const schemas = {
   finalizarVenda: z.object({itens:z.array(item).min(1).max(100),descontoPercentual:z.number().finite().min(0).max(100),pagamento:payment,parcelas:z.number().int().min(1).max(24).optional(),clienteId:key.optional(),comandaId:key.optional()}),
   cancelarVenda:z.object({vendaId:key}),
-  salvarComanda:z.object({nome:text,itens:z.array(item).min(1).max(100)}),
+  salvarComanda:z.object({comandaId:key.optional(),nome:text,itens:z.array(item).min(1).max(100)}),
   removerComanda:z.object({comandaId:key}),
   abrirCaixa:z.object({troco:amount}), fecharCaixa:z.object({valorContado:amount}),
   registrarSangria:z.object({valor:positive,motivo:text}),
@@ -107,7 +107,20 @@ export function applyOperation(input, state, user, now, contexto={}) {
       if(sale.pagamento==='Fiado'){const client=d.clientes.find(c=>c.id===sale.clienteId);if(client)client.divida=round(Math.max(0,client.divida-sale.total));}
       sale.status='cancelada';log('Cancelamento',`${sale.numero} · estoque estornado${autorizacao()}`);break;
     }
-    case 'salvarComanda':d.comandas.unshift({id:newId('comanda'),nome:p.nome,itens:canonicalItems(p.itens),abertaEm:now});log('Comanda',p.nome);break;
+    case 'salvarComanda':{
+      const itensComanda=canonicalItems(p.itens);
+      if(p.comandaId){
+        const aberta=d.comandas.find(c=>c.id===p.comandaId);
+        if(!aberta)throw Error('Esta comanda já foi fechada ou removida.');
+        aberta.nome=p.nome;
+        aberta.itens=itensComanda;
+        log('Comanda atualizada',`${p.nome} · ${itensComanda.length} item(ns)`);
+      }else{
+        d.comandas.unshift({id:newId('comanda'),nome:p.nome,itens:itensComanda,abertaEm:now});
+        log('Comanda',p.nome);
+      }
+      break;
+    }
     case 'removerComanda':d.comandas=d.comandas.filter(c=>c.id!==p.comandaId);log('Comanda removida',p.comandaId);break;
     case 'abrirCaixa':if(d.caixas.some(c=>c.operadorId===user.id&&c.status==='aberto'))throw Error('Seu caixa já está aberto.');d.caixas.unshift({id:newId('caixa'),operadorId:user.id,operadorNome:user.nome,abertoEm:now,trocoInicial:p.troco,sangrias:[],status:'aberto'});log('Abertura de caixa',`Troco inicial ${p.troco}`);break;
     case 'fecharCaixa':{

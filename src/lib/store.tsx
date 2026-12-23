@@ -33,7 +33,7 @@ type Contexto = {
   adicionarLoja: (nome: string, apelido: string) => Promise<void>;
   finalizarVenda: (entrada: EntradaVenda, pin?: string) => Promise<Resultado>;
   cancelarVenda: (vendaId: string, pin?: string) => Promise<Resultado>;
-  salvarComanda: (nome: string, itens: ItemVenda[]) => Promise<Resultado>;
+  salvarComanda: (nome: string, itens: ItemVenda[], comandaId?: string) => Promise<Resultado>;
   removerComanda: (comandaId: string) => Promise<Resultado>;
   abrirCaixa: (troco: number) => Promise<Resultado>;
   fecharCaixa: (valorContado: number) => Promise<Resultado>;
@@ -144,7 +144,7 @@ export function AppProvider({children}:{children:ReactNode}){
       async adicionarLoja(nome,apelido){if(usuario?.papel!=='dona'||!nome.trim())return;const loja={id:id('LOJA'),nome:nome.trim(),apelido:apelido.trim()||nome.trim()};try{if(firebaseConfigurado)await chamar('criarLoja',loja);setEstado(s=>({...s,lojas:[...s.lojas,loja],lojaAtivaId:loja.id,dadosPorLoja:{...s.dadosPorLoja,[loja.id]:dadosVazios()}}));toast.success('Loja criada.');}catch{toast.error('Não foi possível criar a loja.');}},
       finalizarVenda:(p,pin)=>executar('finalizarVenda',p,pin),
       cancelarVenda:(vendaId,pin)=>executar('cancelarVenda',{vendaId},pin),
-      salvarComanda:(nome,itens)=>executar('salvarComanda',{nome,itens}),
+      salvarComanda:(nome,itens,comandaId)=>executar('salvarComanda',{nome,itens,...(comandaId?{comandaId}:{})}),
       removerComanda:comandaId=>executar('removerComanda',{comandaId}),
       abrirCaixa:troco=>executar('abrirCaixa',{troco}),
       fecharCaixa:valorContado=>executar('fecharCaixa',{valorContado}),
@@ -221,7 +221,7 @@ export function usePeriodo(intervalo:Intervalo,campos:readonly CampoHistorico[])
     const vivo=filtrarPeriodo(dados,{inicio,fim});
     for(const campo of lista.split(',') as CampoHistorico[]){
       const unicos=new Map([...(passado[campo]??[]),...vivo[campo]].map(r=>[r.id,r] as const));
-      Object.assign(vivo,{[campo]:[...unicos.values()].sort((a,b)=>String((b as {data?:string}).data??'').localeCompare(String((a as {data?:string}).data??'')))});
+      Object.assign(vivo,{[campo]:[...unicos.values()].sort((a,b)=>String((b as {data?:string;abertoEm?:string}).data??(b as {abertoEm?:string}).abertoEm??'').localeCompare(String((a as {data?:string;abertoEm?:string}).data??(a as {abertoEm?:string}).abertoEm??'')))});
     }
     return vivo;
   },[dados,passado,inicio,fim,lista]);

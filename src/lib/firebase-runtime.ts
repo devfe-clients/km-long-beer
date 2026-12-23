@@ -92,6 +92,7 @@ if(dona){
     const c=s.data() as Partial<ConfiguracaoLoja>|undefined;
     configuracao={...CONFIGURACAO_PADRAO,...c,taxas:{...CONFIGURACAO_PADRAO.taxas,...c?.taxas}};enviar();
   },error));
+  observar('caixas','hoje',query(col('caixas'),where('abertoEm','>=',inicioHoje)));
   observar('lancamentos','abertos',query(col('financeiro'),where('status','==','aberto')));
   observar('lancamentos','hoje',query(col('financeiro'),where('dataPagamento','>=',inicioHoje)));
   observar('compras','pendentes',query(col('compras'),where('status','==','a_pagar')));
@@ -108,9 +109,9 @@ export function observarMovimentos(lojaId:string,quantidade:number,callback:(m:M
   return onSnapshot(query(collection(firebaseDb(),'lojas',lojaId,'movimentos'),orderBy('data','desc'),limit(quantidade)),s=>callback(s.docs.map(d=>({...d.data(),id:d.id} as Movimento))),error);
 }
 
-export type CampoHistorico='vendas'|'pagamentosFiado'|'compras'|'lancamentos'|'auditoria';
+export type CampoHistorico='vendas'|'caixas'|'pagamentosFiado'|'compras'|'lancamentos'|'auditoria';
 const HISTORICO:Record<CampoHistorico,{colecao:string;data:string}>={
-  vendas:{colecao:'vendasFinanceiro',data:'data'},pagamentosFiado:{colecao:'pagamentosFiado',data:'data'},compras:{colecao:'compras',data:'data'},
+  vendas:{colecao:'vendasFinanceiro',data:'data'},caixas:{colecao:'caixas',data:'abertoEm'},pagamentosFiado:{colecao:'pagamentosFiado',data:'data'},compras:{colecao:'compras',data:'data'},
   lancamentos:{colecao:'financeiro',data:'dataPagamento'},auditoria:{colecao:'auditoria',data:'data'},
 };
 const VALIDADE_CACHE=10*60_000;

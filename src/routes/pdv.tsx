@@ -31,6 +31,7 @@ function PDV() {
   const [nomeComanda, setNomeComanda] = useState("");
   const [modalComanda, setModalComanda] = useState(false);
   const [comandaAtiva, setComandaAtiva] = useState<string>();
+  const comandaEditando = comandaAtiva ? dados.comandas.find((c) => c.id === comandaAtiva) : undefined;
   const categorias = ["Todos", ...new Set(dados.produtos.map((p) => p.categoria))];
   const produtos = dados.produtos.filter((p) => p.ativo && (categoria === "Todos" || p.categoria === categoria) && `${p.nome} ${p.codigo}`.toLowerCase().includes(busca.toLowerCase()));
   const { taxas } = dados.configuracao;
@@ -57,7 +58,16 @@ function PDV() {
     const r = await comAutorizacao((pin) => finalizarVenda(entrada, pin));
     if (!r.ok) { toast.error(r.erro); return; }
     if (!r.pendente) toast.success(`Venda ${r.venda?.numero} concluída: ${moeda(r.venda?.total ?? 0)}`);
-    setCarrinho([]); setDesconto(0); setParcelas(1); setClienteId(""); setComandaAtiva(undefined); setFinalizando(false);
+    setCarrinho([]); setDesconto(0); setParcelas(1); setClienteId(""); setComandaAtiva(undefined); setNomeComanda(""); setFinalizando(false);
+  }
+  async function atualizarComanda() {
+    if (!comandaAtiva || !carrinho.length) return;
+    const nome = (nomeComanda || comandaEditando?.nome || "").trim();
+    if (!nome) { toast.error("Informe o nome da comanda."); return; }
+    const r = await salvarComanda(nome, carrinho, comandaAtiva);
+    if (!r.ok) { toast.error(r.erro); return; }
+    toast.success(`Comanda "${nome}" atualizada.`);
+    setCarrinho([]); setComandaAtiva(undefined); setNomeComanda("");
   }
   async function acaoCaixa() {
     const valor = Number(valorCaixa.replace(",", "."));
@@ -93,7 +103,13 @@ function PDV() {
       </div>
 
       <Card className="sticky top-[86px] overflow-hidden">
-        <div className="flex items-center justify-between border-b p-4"><div><h2 className="text-2xl font-semibold uppercase">Carrinho</h2><p className="text-xs text-muted-foreground">{carrinho.reduce((s, i) => s + i.quantidade, 0)} itens</p></div>{carrinho.length > 0 && <Button variant="ghost" size="icon" onClick={() => setCarrinho([])} aria-label="Limpar carrinho"><Trash2 className="size-4" /></Button>}</div>
+        <div className="flex items-center justify-between border-b p-4"><div><h2 className="text-2xl font-semibold uppercase">Carrinho</h2><p className="text-xs text-muted-foreground">{carrinho.reduce((s, i) => s + i.quantidade, 0)} itens</p></div>{(carrinho.length > 0 || comandaAtiva) && <Button variant="ghost" size="icon" onClick={() => { setCarrinho([]); setComandaAtiva(undefined); setNomeComanda(""); }} aria-label="Limpar carrinho"><Trash2 className="size-4" /></Button>}</div>
+        {comandaAtiva && (
+          <div className="flex items-center justify-between gap-2 border-b bg-primary/10 px-4 py-2 text-xs">
+            <span className="truncate font-bold text-primary">Editando comanda: {nomeComanda || comandaEditando?.nome || "Aberta"}</span>
+            <button type="button" onClick={() => { setComandaAtiva(undefined); setNomeComanda(""); setCarrinho([]); }} className="shrink-0 font-semibold text-muted-foreground hover:text-foreground">Sair</button>
+          </div>
+        )}
         <div className="max-h-[38vh] min-h-32 overflow-y-auto p-3 scrollbar-subtle">
           {!carrinho.length ? <div className="py-10 text-center"><ShoppingCart className="mx-auto size-8 text-muted-foreground/50" /><p className="mt-3 text-sm text-muted-foreground">Toque em um produto para começar.</p></div> : carrinho.map((item) => <div key={`${item.produtoId}-${item.unidade}`} className="mb-2 rounded-xl bg-secondary/55 p-3">
             <div className="flex items-start gap-2">
@@ -109,7 +125,7 @@ function PDV() {
             <div className="mt-3 flex items-center justify-between"><div className="flex items-center gap-1"><Button size="icon" variant="secondary" className="size-8 min-h-8" onClick={() => quantidade(item, -1)} aria-label="Diminuir quantidade"><Minus className="size-3" /></Button><span className="w-9 text-center text-sm font-bold">{item.quantidade}</span><Button size="icon" variant="secondary" className="size-8 min-h-8" onClick={() => quantidade(item, 1)} aria-label="Aumentar quantidade"><Plus className="size-3" /></Button></div><strong className="text-sm">{moeda(item.precoUnitario * item.quantidade)}</strong></div>
           </div>)}
         </div>
-        <div className="border-t bg-secondary/25 p-4"><div className="space-y-2 text-sm"><div className="flex justify-between text-muted-foreground"><span>Subtotal</span><span>{moeda(calculo.subtotal)}</span></div>{desconto > 0 && <div className="flex justify-between text-warning"><span>Desconto</span><span>− {moeda(calculo.desconto)}</span></div>}<div className="flex items-end justify-between pt-2"><span className="font-bold">Total</span><span className="text-3xl font-extrabold text-primary">{moeda(calculo.total)}</span></div></div><Button size="lg" className="mt-4 w-full" disabled={!carrinho.length || !caixa} onClick={() => setFinalizando(true)}><Check className="size-5" />Receber {moeda(calculo.total)}</Button>{carrinho.length > 0 && <Button variant="ghost" className="mt-2 w-full" onClick={() => { setNomeComanda(""); setModalComanda(true); }}>Salvar como comanda</Button>}</div>
+        <div className="border-t bg-secondary/25 p-4"><div className="space-y-2 text-sm"><div className="flex justify-between text-muted-foreground"><span>Subtotal</span><span>{moeda(calculo.subtotal)}</span></div>{desconto > 0 && <div className="flex justify-between text-warning"><span>Desconto</span><span>− {moeda(calculo.desconto)}</span></div>}<div className="flex items-end justify-between pt-2"><span className="font-bold">Total</span><span className="text-3xl font-extrabold text-primary">{moeda(calculo.total)}</span></div></div><Button size="lg" className="mt-4 w-full" disabled={!carrinho.length || !caixa} onClick={() => setFinalizando(true)}><Check className="size-5" />Receber {moeda(calculo.total)}</Button>{carrinho.length > 0 && (comandaAtiva ? <Button variant="secondary" className="mt-2 w-full" onClick={atualizarComanda}>Salvar na comanda</Button> : <Button variant="ghost" className="mt-2 w-full" onClick={() => { setNomeComanda(""); setModalComanda(true); }}>Salvar como comanda</Button>)}</div>
       </Card>
     </div>
 
@@ -129,9 +145,9 @@ function PDV() {
       <div className="space-y-4"><Field label={modalCaixa === "abrir" ? "Troco inicial (R$)" : modalCaixa === "fechar" ? "Dinheiro contado (R$)" : "Valor retirado (R$)"}><Input autoFocus type="number" min="0" step="0.01" value={valorCaixa} onChange={(e) => setValorCaixa(e.target.value)} placeholder="0,00" /></Field>{modalCaixa === "sangria" && <Field label="Motivo"><Input value={motivo} onChange={(e) => setMotivo(e.target.value)} placeholder="Ex.: retirada para o cofre" /></Field>}<Button size="lg" className="w-full" onClick={acaoCaixa}>Confirmar</Button></div>
     </Modal>
 
-    <Modal open={modalComanda} onClose={() => setModalComanda(false)} title="Comandas" description="Opcional: guarde uma conta para cobrar depois." wide>
-      {carrinho.length > 0 && <div className="mb-5 rounded-2xl bg-secondary/60 p-4"><Field label="Nome da mesa ou cliente"><div className="flex gap-2"><Input value={nomeComanda} onChange={(e) => setNomeComanda(e.target.value)} placeholder="Ex.: Mesa 3" /><Button onClick={async () => { const r = await salvarComanda(nomeComanda, carrinho); if (!r.ok) toast.error(r.erro); else { toast.success("Comanda salva."); setCarrinho([]); setModalComanda(false); } }}>Salvar</Button></div></Field></div>}
-      <div className="space-y-3">{dados.comandas.map((c) => <div key={c.id} className="flex items-center gap-3 rounded-xl border p-4"><div className="min-w-0 flex-1"><p className="font-bold">{c.nome}</p><p className="text-xs text-muted-foreground">{c.itens.length} itens · {moeda(c.itens.reduce((s, i) => s + i.precoUnitario * i.quantidade, 0))}</p></div><Button size="sm" onClick={() => { setCarrinho(c.itens); setComandaAtiva(c.id); setModalComanda(false); }}>Cobrar</Button><Button size="icon" variant="ghost" aria-label={`Excluir comanda ${c.nome}`} onClick={() => removerComanda(c.id)}><Trash2 className="size-4" /></Button></div>)}{!dados.comandas.length && <p className="py-6 text-center text-sm text-muted-foreground">Nenhuma comanda aberta.</p>}</div>
+    <Modal open={modalComanda} onClose={() => setModalComanda(false)} title="Comandas" description="Opcional: guarde uma conta para adicionar itens depois ou cobrar." wide>
+      {carrinho.length > 0 && !comandaAtiva && <div className="mb-5 rounded-2xl bg-secondary/60 p-4"><Field label="Nome da mesa ou cliente"><div className="flex gap-2"><Input value={nomeComanda} onChange={(e) => setNomeComanda(e.target.value)} placeholder="Ex.: Mesa 3" /><Button onClick={async () => { const r = await salvarComanda(nomeComanda, carrinho); if (!r.ok) toast.error(r.erro); else { toast.success("Comanda salva."); setCarrinho([]); setNomeComanda(""); setModalComanda(false); } }}>Salvar</Button></div></Field></div>}
+      <div className="space-y-3">{dados.comandas.map((c) => <div key={c.id} className="flex flex-wrap items-center gap-2 rounded-xl border p-4"><div className="min-w-0 flex-1"><p className="font-bold">{c.nome}</p><p className="text-xs text-muted-foreground">{c.itens.reduce((s, i) => s + i.quantidade, 0)} item(ns) · {moeda(c.itens.reduce((s, i) => s + i.precoUnitario * i.quantidade, 0))}</p></div><Button size="sm" variant="secondary" onClick={() => { setCarrinho(c.itens); setComandaAtiva(c.id); setNomeComanda(c.nome); setModalComanda(false); }}>Adicionar itens</Button><Button size="sm" onClick={() => { setCarrinho(c.itens); setComandaAtiva(c.id); setNomeComanda(c.nome); setModalComanda(false); setFinalizando(true); }}>Cobrar</Button><Button size="icon" variant="ghost" aria-label={`Excluir comanda ${c.nome}`} onClick={() => removerComanda(c.id)}><Trash2 className="size-4" /></Button></div>)}{!dados.comandas.length && <p className="py-6 text-center text-sm text-muted-foreground">Nenhuma comanda aberta.</p>}</div>
     </Modal>
 
     <Modal open={itemReajuste !== null} onClose={() => setItemReajuste(null)} title="Reajuste de preço" description={itemReajuste ? `${itemReajuste.nome} · ${itemReajuste.unidade}` : undefined}>

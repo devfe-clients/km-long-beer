@@ -77,6 +77,7 @@ export type PagamentoFiado = {
   data: string;
   forma: Exclude<Pagamento, "Fiado">;
   operadorNome: string;
+  operadorId?: string;
 };
 
 export type Caixa = {
@@ -230,6 +231,7 @@ export function filtrarPeriodo(dados: DadosLoja, intervalo: Intervalo): DadosLoj
   return {
     ...dados,
     vendas: dados.vendas.filter((v) => dentroDe(v.data, intervalo)),
+    caixas: dados.caixas.filter((c) => dentroDe(c.abertoEm, intervalo)),
     pagamentosFiado: dados.pagamentosFiado.filter((p) => dentroDe(p.data, intervalo)),
     compras: dados.compras.filter((c) => dentroDe(c.data, intervalo)),
     lancamentos: dados.lancamentos.filter((l) => l.status === "aberto" || dentroDe(l.dataPagamento, intervalo)),
